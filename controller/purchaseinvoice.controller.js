@@ -151,6 +151,7 @@ module.exports = {
         const detailsToSave = purchaseInvoiceDetails.map((item) => ({
           ...item,
           piId,
+          transDate: invoiceData.invoiceDate,
         }));
 
         await Purchaseinvoicedetail.insertMany(detailsToSave);
@@ -206,6 +207,7 @@ module.exports = {
         piId: piId,
         supplier: req.body?.supplier || null,
         warehouse: req.body?.warehouse || null,
+        transDate: req.body?.invoiceDate
       }));
 
       // 3️⃣ Save invoice details
