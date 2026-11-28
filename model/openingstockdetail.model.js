@@ -20,6 +20,12 @@ const openingstockdetailSchema = new mongoose.Schema({
   grossAmount: { type: Number, required: true, min: 0 },
   remarks: { type: String, default: "" },
   status: { type: String, enum: ["valid", "cancel"], default: "valid" },
+  transDate: { type: Date, default: Date.now },
+    warehouse: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Warehouse",
+      required: true,
+    },
   createdAt: { type: Date, default: Date.now },
 });
 

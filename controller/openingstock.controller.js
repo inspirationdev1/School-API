@@ -15,7 +15,7 @@ const getSchoolId = (req) => req.user && req.user.schoolId;
 // NORMALIZE ITEM DETAILS
 // --------------------------------------------------
 
-function normalizeDetails(details, schoolId, osId) {
+function normalizeDetails(details, schoolId, osId, openingStockDate) {
   if (!Array.isArray(details)) return [];
 
   return details.map((row) => ({
@@ -30,6 +30,7 @@ function normalizeDetails(details, schoolId, osId) {
     ),
     remarks: row.remarks || "",
     status: "valid",
+    transDate: openingStockDate,
   }));
 }
 
@@ -115,7 +116,12 @@ exports.createOpeningstock = async (req, res) => {
       });
     }
 
-    const details = normalizeDetails(invoiceDetails, schoolId, null);
+    const details = normalizeDetails(
+      invoiceDetails,
+      schoolId,
+      null,
+      req.body?.openingStockDate,
+    );
 
     const validationError = validateDetails(details);
 
@@ -166,6 +172,8 @@ exports.createOpeningstock = async (req, res) => {
       details.map((row) => ({
         ...row,
         osId: savedMaster._id,
+        transDate: savedMaster?.openingStockDate,
+        warehouse: req.body?.warehouse || null,
       })),
     );
 
@@ -397,7 +405,12 @@ exports.updateOpeningstockWithId = async (req, res) => {
       });
     }
 
-    const details = normalizeDetails(req.body.invoiceDetails, schoolId, id);
+    const details = normalizeDetails(
+      req.body.invoiceDetails,
+      schoolId,
+      id,
+      req.body?.openingStockDate,
+    );
 
     const validationError = validateDetails(details);
 
@@ -407,7 +420,6 @@ exports.updateOpeningstockWithId = async (req, res) => {
         message: validationError,
       });
     }
-
     const date =
       req.body.openingStockDate ||
       req.body.invoiceDate ||
@@ -450,7 +462,13 @@ exports.updateOpeningstockWithId = async (req, res) => {
       school: schoolId,
     });
 
-    await Openingstockdetail.insertMany(details);
+    // await Openingstockdetail.insertMany(details);
+     await Openingstockdetail.insertMany(
+      details.map((row) => ({
+        ...row,
+       warehouse: req.body?.warehouse || null,
+      })),
+    );
 
     const data = await Openingstock.findOne({
       _id: id,

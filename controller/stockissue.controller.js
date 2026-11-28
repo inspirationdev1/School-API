@@ -233,7 +233,9 @@ exports.createStockissue = async (req, res) => {
       await Stockissuedetail.insertMany(
         details.map((detail) => ({
           ...detail,
+          transDate: issueDate,
           siId: issue._id,
+          warehouse: req.body?.warehouse || null,
         })),
       );
     } catch (error) {
@@ -419,6 +421,8 @@ exports.updateStockissueWithId = async (req, res) => {
       details.map((detail) => ({
         ...detail,
         siId: issue._id,
+        transDate: issueDate,
+        warehouse: req.body?.warehouse || null,
       })),
     );
 

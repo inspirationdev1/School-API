@@ -46,10 +46,16 @@ const stockissuedetailSchema = new mongoose.Schema({
     enum: ["valid", "cancel"],
     default: "valid",
   },
+  warehouse: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Warehouse",
+    required: true,
+  },
   createdAt: {
     type: Date,
     default: Date.now,
   },
+  transDate: { type: Date, default: Date.now },
 });
 
 stockissuedetailSchema.index({ school: 1, siId: 1 });

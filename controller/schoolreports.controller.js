@@ -44,6 +44,8 @@ const PurchaseInvoice = require("../model/purchaseinvoice.model");
 const StockIssue = require("../model/stockissue.model");
 const Stockissuedetail = require("../model/stockissuedetail.model");
 const Item = require("../model/item.model");
+const Openingbalancedetail = require("../model/openingstockdetail.model");
+const Purchaseinvoicedetail = require("../model/purchaseinvoicedetail.model");
 
 dayjs.extend(utc);
 
@@ -1804,16 +1806,50 @@ module.exports = {
         // -----------------------------
         // 📄 REPORT TITLE (with gap)
         // -----------------------------
+        // const titleY = dividerY + 15;
+
+        // doc
+        //   .font("Helvetica-Bold")
+        //   .fontSize(14)
+        //   .text("Student List Report", 0, titleY, {
+        //     align: "center",
+        //   });
+
+        // let y = titleY + 25; // 👉 proper gap after title
+
         const titleY = dividerY + 15;
 
         doc
           .font("Helvetica-Bold")
           .fontSize(14)
-          .text("Student List Report", 0, titleY, {
+          .text("Inventory Balance List Report", 0, titleY, {
             align: "center",
           });
 
-        let y = titleY + 25; // 👉 proper gap after title
+        // --------------------------------
+        // FROM DATE AND TO DATE
+        // --------------------------------
+
+        let y = titleY + 25;
+
+        doc
+          .font("Helvetica-Bold")
+          .fontSize(10)
+          .text(`From Date: ${fromDate}`, 40, y, {
+            width: 250,
+            align: "left",
+          });
+
+        doc
+          .font("Helvetica-Bold")
+          .fontSize(10)
+          .text(`To Date: ${toDate}`, doc.page.width - 290, y, {
+            width: 250,
+            align: "right",
+          });
+
+        // Space before table
+        y += 25;
 
         // -----------------------------
         // 📊 TABLE HEADER START
@@ -7463,17 +7499,33 @@ module.exports = {
     } catch (err) {
       console.error(err);
       // res.status(500).send("Error generating PDF");
-      console.error("Error generating Teacherlist", err.message);
+      console.error("Error generating Warehouselist", err.message);
       res.status(500).json({
         success: false,
-        message: "Error generating Teacherlist",
+        message: "Error generating Warehouselist",
       });
     }
   },
 
   getPurchaseInvoiceListPrint: async (req, res) => {
     try {
+      let dateFilter = {};
+
+      if (req.query.fromDate) {
+        dateFilter.$gte = dayjs.utc(req.query.fromDate).startOf("day").toDate();
+      }
+
+      if (req.query.toDate) {
+        dateFilter.$lte = dayjs.utc(req.query.toDate).endOf("day").toDate();
+      }
+
       const filterQuery = {};
+      if (Object.keys(dateFilter).length > 0) {
+        filterQuery.invoiceDate = dateFilter;
+      }
+      console.log("FROM:", dateFilter.$gte.toISOString());
+      console.log("TO:", dateFilter.$lte.toISOString());
+
       const schoolId = req.user.schoolId;
       console.log(schoolId, "schoolId");
       filterQuery["school"] = new mongoose.Types.ObjectId(schoolId);
@@ -7747,15 +7799,48 @@ module.exports = {
 
   getStockIssueListPrint: async (req, res) => {
     try {
+      let dateFilter = {};
+
+      if (req.query.fromDate) {
+        dateFilter.$gte = dayjs.utc(req.query.fromDate).startOf("day").toDate();
+      }
+
+      if (req.query.toDate) {
+        dateFilter.$lte = dayjs.utc(req.query.toDate).endOf("day").toDate();
+      }
+
       const schoolId = req.user.schoolId;
 
       const filterQuery = {
         school: new mongoose.Types.ObjectId(schoolId),
       };
 
+      if (Object.keys(dateFilter).length > 0) {
+        filterQuery.issueDate = dateFilter;
+      }
+
+      console.log(
+        "FROM:",
+        dateFilter.$gte ? dateFilter.$gte.toISOString() : "Not specified",
+      );
+
+      console.log(
+        "TO:",
+        dateFilter.$lte ? dateFilter.$lte.toISOString() : "Not specified",
+      );
+
+      console.log(schoolId, "schoolId");
+
       const requesttype = req.query.requesttype || "";
 
       // 1. Fetch Stock Issue master records
+
+      //
+      console.log("Received fromDate:", req.query.fromDate);
+      console.log("Received toDate:", req.query.toDate);
+      console.log("Date Filter:", dateFilter);
+      console.log("Final Mongo Filter:", filterQuery);
+
       const stockIssues = await StockIssue.find(filterQuery)
         .populate("school")
         .sort({ createdAt: -1 })
@@ -7958,7 +8043,6 @@ module.exports = {
         const drawRow = (row, index) => {
           let maxHeight = 0;
 
-          // IMPORTANT: Get all three column values
           const values = columns.map((col) => {
             let value = "-";
 
@@ -7973,7 +8057,6 @@ module.exports = {
                       .toLocaleDateString("en-GB")
                       .replace(/\//g, "-")
                   : "";
-
                 break;
 
               case "grossAmount":
@@ -8059,8 +8142,26 @@ module.exports = {
 
   getInventoryBalanceListPrint: async (req, res) => {
     try {
+      let dateFilter = {};
+
+      if (req.query.fromDate) {
+        dateFilter.$gte = dayjs.utc(req.query.fromDate).startOf("day").toDate();
+      }
+
+      if (req.query.toDate) {
+        dateFilter.$lte = dayjs.utc(req.query.toDate).endOf("day").toDate();
+      }
+
       const filterQuery = {};
+
       const schoolId = req.user.schoolId;
+      const fromDate = req.query.fromDate
+        ? dayjs(req.query.fromDate).format("DD-MM-YYYY")
+        : "";
+
+      const toDate = req.query.toDate
+        ? dayjs(req.query.toDate).format("DD-MM-YYYY")
+        : "";
       console.log(schoolId, "schoolId");
       filterQuery["school"] = new mongoose.Types.ObjectId(schoolId);
 
@@ -8071,6 +8172,28 @@ module.exports = {
 
       //
       const data = await Item.find(filterQuery).populate("school").lean();
+
+      if (Object.keys(dateFilter).length > 0) {
+        filterQuery.transDate = dateFilter;
+      }
+      filterQuery.status = "valid";
+      
+      console.log("FROM:", dateFilter.$gte.toISOString());
+      console.log("TO:", dateFilter.$lte.toISOString());
+      const data_OP = await Openingbalancedetail.find(filterQuery)
+        .populate("school")
+        .lean();
+      console.log(data_OP);
+
+      const data_Purchase = await Purchaseinvoicedetail.find(filterQuery)
+        .populate("school")
+        .lean();
+      console.log(data_Purchase);
+
+      const data_Stockissue = await Stockissuedetail.find(filterQuery)
+        .populate("school")
+        .lean();
+      console.log(data_Stockissue);
 
       if (requesttype === "PDF") {
         const doc = new PDFDocument({
@@ -8164,7 +8287,7 @@ module.exports = {
           .stroke();
 
         // -----------------------------
-        // 📄 REPORT TITLE (with gap)
+        // 📄 REPORT TITLE
         // -----------------------------
         const titleY = dividerY + 15;
 
@@ -8175,7 +8298,32 @@ module.exports = {
             align: "center",
           });
 
-        let y = titleY + 25; // 👉 proper gap after title
+        // -----------------------------
+        // 📅 FROM DATE AND TO DATE
+        // -----------------------------
+        const dateY = titleY + 25;
+
+        doc
+          .font("Helvetica-Bold")
+          .fontSize(10)
+          .text(`From Date: ${fromDate || "Not Selected"}`, 40, dateY, {
+            width: 300,
+            align: "left",
+          });
+
+        doc
+          .font("Helvetica-Bold")
+          .fontSize(10)
+          .text(`To Date: ${toDate || "Not Selected"}`, 0, dateY, {
+            width: doc.page.width - 40,
+            align: "right",
+          });
+
+        // -----------------------------
+        // 📊 TABLE HEADER START
+        // -----------------------------
+        let y = dateY + 25;
+        // 👉 proper gap after title
 
         // -----------------------------
         // 📊 TABLE HEADER START
@@ -8187,32 +8335,32 @@ module.exports = {
           {
             label: "Item Code",
             key: "code",
-            width: tableWidth * 0.2,
+            width: tableWidth * 0.15,
           },
           {
             label: "Item Name",
             key: "name",
-            width: tableWidth * 0.25,
+            width: tableWidth * 0.15,
           },
           {
             label: "Opening Balance",
             key: "openingbalance",
-            width: tableWidth * 0.2,
+            width: tableWidth * 0.15,
           },
           {
             label: "Purchase",
             key: "purchase",
-            width: tableWidth * 0.2,
+            width: tableWidth * 0.15,
           },
           {
             label: "Stock Issue",
             key: "stockissue",
-            width: tableWidth * 0.2,
+            width: tableWidth * 0.15,
           },
           {
             label: "Balance",
             key: "balance",
-            width: tableWidth * 0.2,
+            width: tableWidth * 0.15,
           },
         ];
 
@@ -8257,6 +8405,9 @@ module.exports = {
 
           // 🔥 Calculate dynamic height
           let maxHeight = 0;
+          let totalQuantity_op = 0;
+          let totalQuantity_purchase = 0;
+          let totalQuantity_stockissue = 0;
 
           const values = columns.map((col) => {
             let value = "-";
@@ -8269,16 +8420,51 @@ module.exports = {
                 value = row.name;
                 break;
               case "openingbalance":
-                value = 0;
+                const itemId_op = row._id;
+                const filteredData_op = data_OP.filter(
+                  (item) => item.item.toString() === itemId_op.toString(),
+                );
+
+                totalQuantity_op = filteredData_op.reduce(
+                  (total, item) => total + item.quantity,
+                  0,
+                );
+
+                value = totalQuantity_op;
                 break;
               case "purchase":
-                value = 0;
+                const itemId_purchase = row._id;
+                const filteredData_purchase = data_Purchase.filter(
+                  (item) => item.item.toString() === itemId_purchase.toString(),
+                );
+
+                totalQuantity_purchase = filteredData_purchase.reduce(
+                  (total, item) => total + item.quantity,
+                  0,
+                );
+
+                value = totalQuantity_purchase;
                 break;
               case "stockissue":
-                value = 0;
+                const itemId_stockissue = row._id;
+                const filteredData_stockissue = data_Stockissue.filter(
+                  (item) =>
+                    item.item.toString() === itemId_stockissue.toString(),
+                );
+
+                totalQuantity_stockissue = filteredData_stockissue.reduce(
+                  (total, item) => total + item.quantity,
+                  0,
+                );
+
+                value = totalQuantity_stockissue;
                 break;
               case "balance":
-                value = 0;
+                const balance =
+                  totalQuantity_op +
+                  totalQuantity_purchase -
+                  totalQuantity_stockissue;
+                value = balance;
                 break;
             }
 
@@ -8314,9 +8500,13 @@ module.exports = {
             doc.rect(x, y, col.width, rowHeight).stroke();
 
             // Text (WRAPPED)
+            let alignment = "right";
+            if (col.key == "code" || col.key == "name") {
+              alignment = "left";
+            }
             doc.text(value || "-", x + 5, y + 5, {
               width: col.width - 10,
-              align: "left",
+              align: alignment,
             });
 
             x += col.width;
@@ -8348,50 +8538,4 @@ module.exports = {
       });
     }
   },
-};
-
-const transformMarksheetData = (data, subjectsData, examsData) => {
-  const subjects = {};
-  const exams = new Set();
-
-  subjectsData.forEach((item_subject) => {
-    let subject = item_subject?.subject_name;
-    if (item_subject?.subject) {
-      subject = item_subject?.subject?.subject_name;
-    }
-
-    examsData.forEach((item_exam) => {
-      const exam = item_exam?.examination_name;
-      exams.add(exam);
-
-      if (!subjects[subject]) {
-        subjects[subject] = {};
-      }
-      subjects[subject][exam] = {
-        marks: 0,
-        marksLimit: 0,
-      };
-    });
-  });
-
-  data.forEach((item) => {
-    const subject = item.subject.subject_name || item.subject;
-    const exam = item.examination.examination_name || item.examination;
-
-    exams.add(exam);
-
-    if (!subjects[subject]) {
-      subjects[subject] = {};
-    }
-
-    subjects[subject][exam] = {
-      marks: item?.marks || 0,
-      marksLimit: item?.marksLimit || 0,
-    };
-  });
-
-  return {
-    exams: Array.from(exams),
-    subjects,
-  };
 };

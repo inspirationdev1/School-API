@@ -50,6 +50,7 @@ const purchaseinvoicedetailSchema = new mongoose.Schema({
     type: Number,
     default: 0,
   },
+  transDate: { type: Date, default: Date.now },
   createdAt: { type: Date, default: new Date() },
 });
 
