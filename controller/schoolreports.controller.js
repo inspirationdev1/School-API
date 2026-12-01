@@ -46,7 +46,7 @@ const Stockissuedetail = require("../model/stockissuedetail.model");
 const Item = require("../model/item.model");
 const Openingbalancedetail = require("../model/openingstockdetail.model");
 const Purchaseinvoicedetail = require("../model/purchaseinvoicedetail.model");
-
+const Openingstock = require("../model/openingstock.model");
 dayjs.extend(utc);
 
 module.exports = {
@@ -7509,36 +7509,143 @@ module.exports = {
 
   getPurchaseInvoiceListPrint: async (req, res) => {
     try {
-      let dateFilter = {};
-
-      if (req.query.fromDate) {
-        dateFilter.$gte = dayjs.utc(req.query.fromDate).startOf("day").toDate();
-      }
-
-      if (req.query.toDate) {
-        dateFilter.$lte = dayjs.utc(req.query.toDate).endOf("day").toDate();
-      }
-
-      const filterQuery = {};
-      if (Object.keys(dateFilter).length > 0) {
-        filterQuery.invoiceDate = dateFilter;
-      }
-      console.log("FROM:", dateFilter.$gte.toISOString());
-      console.log("TO:", dateFilter.$lte.toISOString());
-
       const schoolId = req.user.schoolId;
       console.log(schoolId, "schoolId");
-      filterQuery["school"] = new mongoose.Types.ObjectId(schoolId);
 
       let requesttype = "";
       if (req.query.requesttype) {
         requesttype = req.query?.requesttype;
       }
 
-      //
-      const data = await PurchaseInvoice.find(filterQuery)
-        .populate("school")
-        .lean();
+      const filterQuery = {
+        school: new mongoose.Types.ObjectId(schoolId),
+        status: "valid",
+      };
+
+      const invoiceMatch = {
+        "purchaseInvoice.status": "valid",
+      };
+
+      // Match item
+      if (req.query.item) {
+        filterQuery.item = new mongoose.Types.ObjectId(req.query.item);
+      }
+      // Warehouse filter
+      if (req.query.warehouse) {
+        filterQuery.warehouse = new mongoose.Types.ObjectId(
+          req.query.warehouse,
+        );
+      }
+
+      // Match invoice date
+      if (req.query.fromDate || req.query.toDate) {
+        invoiceMatch["purchaseInvoice.invoiceDate"] = {};
+
+        if (req.query.fromDate) {
+          invoiceMatch["purchaseInvoice.invoiceDate"].$gte = dayjs
+            .utc(req.query.fromDate)
+            .startOf("day")
+            .toDate();
+        }
+
+        if (req.query.toDate) {
+          invoiceMatch["purchaseInvoice.invoiceDate"].$lte = dayjs
+            .utc(req.query.toDate)
+            .endOf("day")
+            .toDate();
+        }
+      }
+
+      const data = await Purchaseinvoicedetail.aggregate([
+        // 1. Match school, item and detail status
+        {
+          $match: filterQuery,
+        },
+
+        // 2. Join Purchaseinvoice using piId
+        {
+          $lookup: {
+            from: "purchaseinvoices",
+            localField: "piId",
+            foreignField: "_id",
+            as: "purchaseInvoice",
+          },
+        },
+
+        {
+          $unwind: "$purchaseInvoice",
+        },
+
+        // 3. Match invoice date and invoice status
+        {
+          $match: invoiceMatch,
+        },
+
+        // 4. Group by piId
+        {
+          $group: {
+            _id: "$piId",
+
+            invoiceDate: {
+              $first: "$purchaseInvoice.invoiceDate",
+            },
+
+            piCode: {
+              $first: "$purchaseInvoice.piCode",
+            },
+
+            piNumber: {
+              $first: "$purchaseInvoice.piNumber",
+            },
+
+            school: {
+              $first: "$purchaseInvoice.school",
+            },
+
+            netAmount: {
+              $sum: "$netAmount",
+            },
+          },
+        },
+
+        // 5. Populate School
+        {
+          $lookup: {
+            from: "schools",
+            localField: "school",
+            foreignField: "_id",
+            as: "school",
+          },
+        },
+
+        {
+          $unwind: {
+            path: "$school",
+            preserveNullAndEmptyArrays: true,
+          },
+        },
+
+        // 6. Sort by invoice date
+        {
+          $sort: {
+            invoiceDate: -1,
+          },
+        },
+
+        // 7. Project output
+        {
+          $project: {
+            _id: 1,
+            invoiceDate: 1,
+            piCode: 1,
+            piNumber: 1,
+            netAmount: 1,
+            school: 1,
+          },
+        },
+      ]);
+      console.log(data);
+      //******** */
 
       if (requesttype === "PDF") {
         const doc = new PDFDocument({
@@ -7764,7 +7871,7 @@ module.exports = {
             // Text (WRAPPED)
             doc.text(value || "-", x + 5, y + 5, {
               width: col.width - 10,
-              align: "left",
+              align: col.key === "netAmount" ? "right" : "left",
             });
 
             x += col.width;
@@ -7799,99 +7906,142 @@ module.exports = {
 
   getStockIssueListPrint: async (req, res) => {
     try {
-      let dateFilter = {};
-
-      if (req.query.fromDate) {
-        dateFilter.$gte = dayjs.utc(req.query.fromDate).startOf("day").toDate();
-      }
-
-      if (req.query.toDate) {
-        dateFilter.$lte = dayjs.utc(req.query.toDate).endOf("day").toDate();
-      }
-
       const schoolId = req.user.schoolId;
+      console.log(schoolId, "schoolId");
+
+      let requesttype = "";
+      if (req.query.requesttype) {
+        requesttype = req.query?.requesttype;
+      }
 
       const filterQuery = {
         school: new mongoose.Types.ObjectId(schoolId),
+        status: "valid",
       };
 
-      if (Object.keys(dateFilter).length > 0) {
-        filterQuery.issueDate = dateFilter;
+      const invoiceMatch = {
+        "stockIssue.status": "valid",
+      };
+
+      // Match item
+      if (req.query.item) {
+        filterQuery.item = new mongoose.Types.ObjectId(req.query.item);
+      }
+      // Warehouse filter
+      if (req.query.warehouse) {
+        filterQuery.warehouse = new mongoose.Types.ObjectId(
+          req.query.warehouse,
+        );
       }
 
-      console.log(
-        "FROM:",
-        dateFilter.$gte ? dateFilter.$gte.toISOString() : "Not specified",
-      );
+      // Match invoice date
+      if (req.query.fromDate || req.query.toDate) {
+        invoiceMatch["stockIssue.issueDate"] = {};
 
-      console.log(
-        "TO:",
-        dateFilter.$lte ? dateFilter.$lte.toISOString() : "Not specified",
-      );
+        if (req.query.fromDate) {
+          invoiceMatch["stockIssue.issueDate"].$gte = dayjs
+            .utc(req.query.fromDate)
+            .startOf("day")
+            .toDate();
+        }
 
-      console.log(schoolId, "schoolId");
+        if (req.query.toDate) {
+          invoiceMatch["stockIssue.issueDate"].$lte = dayjs
+            .utc(req.query.toDate)
+            .endOf("day")
+            .toDate();
+        }
+      }
 
-      const requesttype = req.query.requesttype || "";
+      const data = await Stockissuedetail.aggregate([
+        // 1. Match school, item and detail status
+        {
+          $match: filterQuery,
+        },
 
-      // 1. Fetch Stock Issue master records
+        // 2. Join Stockissue using piId
+        {
+          $lookup: {
+            from: "stockissues",
+            localField: "siId",
+            foreignField: "_id",
+            as: "stockIssue",
+          },
+        },
 
-      //
-      console.log("Received fromDate:", req.query.fromDate);
-      console.log("Received toDate:", req.query.toDate);
-      console.log("Date Filter:", dateFilter);
-      console.log("Final Mongo Filter:", filterQuery);
+        {
+          $unwind: "$stockIssue",
+        },
 
-      const stockIssues = await StockIssue.find(filterQuery)
-        .populate("school")
-        .sort({ createdAt: -1 })
-        .lean();
+        // 3. Match invoice date and invoice status
+        {
+          $match: invoiceMatch,
+        },
 
-      // 2. Get Stock Issue IDs
-      const stockIssueIds = stockIssues.map((item) => item._id);
+        // 4. Group by siId
+        {
+          $group: {
+            _id: "$siId",
 
-      // 3. Calculate Gross Amount from Stock Issue Details
-      const grossAmountData = stockIssueIds.length
-        ? await Stockissuedetail.aggregate([
-            {
-              $match: {
-                school: new mongoose.Types.ObjectId(schoolId),
-                siId: { $in: stockIssueIds },
-                status: "valid",
-              },
+            issueDate: {
+              $first: "$stockIssue.issueDate",
             },
-            {
-              $group: {
-                _id: "$siId",
-                grossAmount: {
-                  $sum: {
-                    $ifNull: [
-                      "$grossAmount",
-                      {
-                        $multiply: [
-                          { $ifNull: ["$quantity", 0] },
-                          { $ifNull: ["$purchase_price", 0] },
-                        ],
-                      },
-                    ],
-                  },
-                },
-              },
+
+            siCode: {
+              $first: "$stockIssue.siCode",
             },
-          ])
-        : [];
 
-      // 4. Create Gross Amount Lookup
-      const grossAmountMap = {};
+            seq: {
+              $first: "$stockIssue.seq",
+            },
 
-      grossAmountData.forEach((item) => {
-        grossAmountMap[item._id.toString()] = item.grossAmount || 0;
-      });
+            school: {
+              $first: "$stockIssue.school",
+            },
 
-      // 5. Attach Gross Amount to Master Records
-      const data = stockIssues.map((issue) => ({
-        ...issue,
-        grossAmount: grossAmountMap[issue._id.toString()] || 0,
-      }));
+            grossAmount: {
+              $sum: "$grossAmount",
+            },
+          },
+        },
+
+        // 5. Populate School
+        {
+          $lookup: {
+            from: "schools",
+            localField: "school",
+            foreignField: "_id",
+            as: "school",
+          },
+        },
+
+        {
+          $unwind: {
+            path: "$school",
+            preserveNullAndEmptyArrays: true,
+          },
+        },
+
+        // 6. Sort by invoice date
+        {
+          $sort: {
+            issueDate: -1,
+          },
+        },
+
+        // 7. Project output
+        {
+          $project: {
+            _id: 1,
+            issueDate: 1,
+            siCode: 1,
+            seq: 1,
+            grossAmount: 1,
+            school: 1,
+          },
+        },
+      ]);
+      console.log(data);
 
       // 6. PDF REPORT
       if (requesttype === "PDF") {
@@ -8107,7 +8257,7 @@ module.exports = {
               .fillColor("black")
               .text(String(value), x + 5, y + 5, {
                 width: col.width - 10,
-                align: "left",
+                align: col.key === "grossAmount" ? "right" : "left",
               });
 
             x += col.width;
@@ -8152,9 +8302,9 @@ module.exports = {
         dateFilter.$lte = dayjs.utc(req.query.toDate).endOf("day").toDate();
       }
 
-      const filterQuery = {};
-
       const schoolId = req.user.schoolId;
+      const schoolObjectId = new mongoose.Types.ObjectId(schoolId);
+
       const fromDate = req.query.fromDate
         ? dayjs(req.query.fromDate).format("DD-MM-YYYY")
         : "";
@@ -8162,37 +8312,73 @@ module.exports = {
       const toDate = req.query.toDate
         ? dayjs(req.query.toDate).format("DD-MM-YYYY")
         : "";
-      console.log(schoolId, "schoolId");
-      filterQuery["school"] = new mongoose.Types.ObjectId(schoolId);
 
       let requesttype = "";
       if (req.query.requesttype) {
-        requesttype = req.query?.requesttype;
+        requesttype = req.query.requesttype;
       }
 
-      //
-      const data = await Item.find(filterQuery).populate("school").lean();
+      const selectedWarehouse = req.query.warehouse
+        ? new mongoose.Types.ObjectId(req.query.warehouse)
+        : null;
+
+      const selectedItem = req.query.item
+        ? new mongoose.Types.ObjectId(req.query.item)
+        : null;
+
+      // 1. Fetch Item Master
+      const itemFilterQuery = {
+        school: schoolObjectId,
+      };
+
+      if (selectedItem) {
+        itemFilterQuery._id = selectedItem;
+      }
+
+      const data = await Item.find(itemFilterQuery).populate("school").lean();
+
+      // 2. Common Detail Filter
+      const detailFilter = {
+        school: schoolObjectId,
+        status: "valid",
+      };
 
       if (Object.keys(dateFilter).length > 0) {
-        filterQuery.transDate = dateFilter;
+        detailFilter.transDate = dateFilter;
       }
-      filterQuery.status = "valid";
-      
-      console.log("FROM:", dateFilter.$gte.toISOString());
-      console.log("TO:", dateFilter.$lte.toISOString());
-      const data_OP = await Openingbalancedetail.find(filterQuery)
+
+      if (selectedItem) {
+        detailFilter.item = selectedItem;
+      }
+      if (selectedWarehouse) {
+        detailFilter.warehouse = selectedWarehouse;
+      }
+
+      // 3. Opening Balance Details
+      const openingFilter = { ...detailFilter };
+
+      const data_OP = await Openingbalancedetail.find(openingFilter)
         .populate("school")
         .lean();
+
       console.log(data_OP);
 
-      const data_Purchase = await Purchaseinvoicedetail.find(filterQuery)
+      // 4. Purchase Invoice Details
+      const purchaseFilter = { ...detailFilter };
+
+      const data_Purchase = await Purchaseinvoicedetail.find(purchaseFilter)
         .populate("school")
         .lean();
+
       console.log(data_Purchase);
 
-      const data_Stockissue = await Stockissuedetail.find(filterQuery)
+      // 5. Stock Issue Details
+      const stockIssueFilter = { ...detailFilter };
+
+      const data_Stockissue = await Stockissuedetail.find(stockIssueFilter)
         .populate("school")
         .lean();
+
       console.log(data_Stockissue);
 
       if (requesttype === "PDF") {
