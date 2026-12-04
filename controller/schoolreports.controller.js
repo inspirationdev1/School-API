@@ -8725,3 +8725,48 @@ module.exports = {
     }
   },
 };
+const transformMarksheetData = (data, subjectsData, examsData) => {
+  const subjects = {};
+  const exams = new Set();
+
+  subjectsData.forEach((item_subject) => {
+    let subject = item_subject?.subject_name;
+    if (item_subject?.subject) {
+      subject = item_subject?.subject?.subject_name;
+    }
+
+    examsData.forEach((item_exam) => {
+      const exam = item_exam?.examination_name;
+      exams.add(exam);
+
+      if (!subjects[subject]) {
+        subjects[subject] = {};
+      }
+      subjects[subject][exam] = {
+        marks: 0,
+        marksLimit: 0,
+      };
+    });
+  });
+
+  data.forEach((item) => {
+    const subject = item.subject.subject_name || item.subject;
+    const exam = item.examination.examination_name || item.examination;
+
+    exams.add(exam);
+
+    if (!subjects[subject]) {
+      subjects[subject] = {};
+    }
+
+    subjects[subject][exam] = {
+      marks: item?.marks || 0,
+      marksLimit: item?.marksLimit || 0,
+    };
+  });
+
+  return {
+    exams: Array.from(exams),
+    subjects,
+  };
+};
