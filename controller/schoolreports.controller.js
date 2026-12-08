@@ -1823,7 +1823,7 @@ module.exports = {
         doc
           .font("Helvetica-Bold")
           .fontSize(14)
-          .text("Inventory Balance List Report", 0, titleY, {
+          .text("Student List Report", 0, titleY, {
             align: "center",
           });
 
@@ -8826,20 +8826,17 @@ module.exports = {
         requesttype = req.query.requesttype;
       }
 
-      // const selectedWarehouse = req.query.warehouse
-      //   ? new mongoose.Types.ObjectId(req.query.warehouse)
-      //   : null;
-
-      // const selectedItem = req.query.item
-      //   ? new mongoose.Types.ObjectId(req.query.item)
-      //   : null;
-
-      // 1. Fetch Item Master
+      // 1. Fetch Attendee
       const filterQuery = {
         school: schoolObjectId,
       };
 
-      const data = await Attendee.find(filterQuery).populate("school").lean();
+      const data = await Attendee.find(filterQuery)
+        .populate("school")
+        .populate("teacher")
+        .populate("class")
+        .populate("section")
+        .lean();
       console.log(data);
       // 2. Common Detail Filter
       const detailFilter = {
@@ -8964,23 +8961,33 @@ module.exports = {
         // -----------------------------
         // 📅 FROM DATE AND TO DATE
         // -----------------------------
+        // -----------------------------
+        // 📅 FROM DATE AND TO DATE
+        // -----------------------------
         const dateY = titleY + 25;
 
-        doc
-          .font("Helvetica-Bold")
-          .fontSize(10)
-          .text(`From Date: ${fromDate || "Not Selected"}`, 40, dateY, {
-            width: 300,
-            align: "left",
-          });
+        const pageLeft = 40;
+        const pageRight = doc.page.width - 40;
+        const availableWidth = pageRight - pageLeft;
 
-        doc
-          .font("Helvetica-Bold")
-          .fontSize(10)
-          .text(`To Date: ${toDate || "Not Selected"}`, 0, dateY, {
-            width: doc.page.width - 40,
-            align: "right",
-          });
+        doc.font("Helvetica-Bold").fontSize(10);
+
+        // From Date - Left side
+        doc.text(`From Date: ${fromDate || "Not Selected"}`, pageLeft, dateY, {
+          width: availableWidth / 2,
+          align: "left",
+        });
+
+        // To Date - Right side, within the same margin
+        doc.text(
+          `To Date: ${toDate || "Not Selected"}`,
+          pageLeft + availableWidth / 2,
+          dateY,
+          {
+            width: availableWidth / 2,
+            align: "left",
+          },
+        );
 
         // -----------------------------
         // 📊 TABLE HEADER START
@@ -9059,21 +9066,26 @@ module.exports = {
           // 🔥 Calculate dynamic height
           let maxHeight = 0;
           let attendanceCount = 0;
-
+          const teacherId = row.teacher?._id;
+          const classId = row.class?._id;
+          const sectionId = row.section?._id;
+          const teacher_name = row.teacher?.name;
+          const teacher_code = row.teacher?.teacher_code;
           const values = columns.map((col) => {
             let value = "-";
 
             switch (col.key) {
               case "code":
-                value = row.code;
+                value = teacher_code;
                 break;
               case "name":
-                value = row.name;
+                value = teacher_name;
                 break;
               case "attendancecount":
-                const teacherId = row._id;
                 const filteredData_attendance = data_attendance.filter(
-                  (item) => item.teacher.toString() === teacherId.toString(),
+                  (item) =>
+                    item.class?.toString() === classId?.toString() &&
+                    item.section?.toString() === sectionId?.toString(),
                 );
 
                 attendanceCount = filteredData_attendance.length;
@@ -9124,21 +9136,56 @@ module.exports = {
 
           values.forEach((value, i) => {
             const col = columns[i];
+
             // Border
             doc.rect(x, y, col.width, rowHeight).stroke();
 
-            // Text (WRAPPED)
+            // Text alignment
             let alignment = "right";
-            if (col.key == "code" || col.key == "name") {
+
+            if (col.key === "code" || col.key === "name") {
               alignment = "left";
             }
+
+            // Set conditional text color
+            if (col.key === "remarks") {
+              if (value === "Yes Attendance Taken") {
+                doc.fillColor("#008000"); // Green
+              } else if (value === "No Attendance Taken") {
+                doc.fillColor("#FF0000"); // Red
+              }
+            } else {
+              doc.fillColor("#000000"); // Black
+            }
+
+            // Draw text
             doc.text(value || "-", x + 5, y + 5, {
               width: col.width - 10,
               align: alignment,
             });
 
+            // Reset color
+            doc.fillColor("#000000");
+
             x += col.width;
           });
+          // values.forEach((value, i) => {
+          //   const col = columns[i];
+          //   // Border
+          //   doc.rect(x, y, col.width, rowHeight).stroke();
+
+          //   // Text (WRAPPED)
+          //   let alignment = "right";
+          //   if (col.key == "code" || col.key == "name") {
+          //     alignment = "left";
+          //   }
+          //   doc.text(value || "-", x + 5, y + 5, {
+          //     width: col.width - 10,
+          //     align: alignment,
+          //   });
+
+          //   x += col.width;
+          // });
 
           y += rowHeight;
         };
