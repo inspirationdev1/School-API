@@ -9213,6 +9213,404 @@ module.exports = {
       });
     }
   },
+  getMissingMarksPrint: async (req, res) => {
+    try {
+      let dateFilter = {};
+
+      if (req.query.fromDate) {
+        dateFilter.$gte = dayjs.utc(req.query.fromDate).startOf("day").toDate();
+      }
+
+      if (req.query.toDate) {
+        dateFilter.$lte = dayjs.utc(req.query.toDate).endOf("day").toDate();
+      }
+
+      const schoolId = req.user.schoolId;
+      const schoolObjectId = new mongoose.Types.ObjectId(schoolId);
+
+      const fromDate = req.query.fromDate
+        ? dayjs(req.query.fromDate).format("DD-MM-YYYY")
+        : "";
+
+      const toDate = req.query.toDate
+        ? dayjs(req.query.toDate).format("DD-MM-YYYY")
+        : "";
+
+      let requesttype = "";
+      if (req.query.requesttype) {
+        requesttype = req.query.requesttype;
+      }
+
+      // 1. Fetch Attendee
+      const filterQuery = {
+        school: schoolObjectId,
+      };
+
+      const data = await Attendee.find(filterQuery)
+        .populate("school")
+        .populate("teacher")
+        .populate("class")
+        .populate("section")
+        .lean();
+      console.log(data);
+      // 2. Common Detail Filter
+      const detailFilter = {
+        school: schoolObjectId,
+      };
+
+      if (Object.keys(dateFilter).length > 0) {
+        detailFilter.msDate = dateFilter;
+      }
+
+      // 3. Marksheets Details
+      const marksFilter = { ...detailFilter };
+
+      const data_marks = await Marksheet.find(marksFilter)
+        .populate("school")
+        .lean();
+      console.log(data_marks);
+
+      if (requesttype === "PDF") {
+        const doc = new PDFDocument({
+          size: "A4",
+          layout: "landscape", // ✅ IMPORTANT
+          margin: 30,
+        });
+
+        // ✅ SET HEADERS BEFORE PIPE
+        res.writeHead(200, {
+          "Content-Type": "application/pdf",
+          "Content-Disposition":
+            "attachment; filename=inventorybalancelist.pdf",
+        });
+
+        doc.pipe(res);
+
+        const schoolInfo = data[0]?.school || {};
+        // Logo (IMPORTANT)
+        // -----------------------------
+        // 🏫 HEADER LAYOUT
+        // -----------------------------
+
+        const logoX = 40;
+        const logoY = 30;
+        const logoWidth = 50;
+
+        const textStartX = logoX + logoWidth + 15; // 👉 right of logo
+        const textWidth = 400;
+
+        // Logo
+        if (schoolInfo?.school_image) {
+          try {
+            const img = await axios.get(schoolInfo.school_image, {
+              responseType: "arraybuffer",
+            });
+
+            doc.image(img.data, logoX, logoY, {
+              width: logoWidth,
+              height: 50,
+            });
+          } catch (err) {
+            console.log("Logo load failed");
+          }
+        }
+
+        if (data.length == 0) {
+          // No Data Found (bold)
+          doc
+            .font("Helvetica-Bold")
+            .fontSize(14)
+            .text("No Data Found", textStartX, logoY, {
+              width: textWidth,
+              align: "center",
+            });
+          doc.end();
+          return;
+        }
+
+        // School Name (bold)
+        doc
+          .font("Helvetica-Bold")
+          .fontSize(14)
+          .text(schoolInfo.school_name || "School Name", textStartX, logoY, {
+            width: textWidth,
+            align: "left",
+          });
+
+        // Address
+        doc
+          .font("Helvetica")
+          .fontSize(10)
+          .text(
+            `${schoolInfo.address || ""}, ${schoolInfo.city || ""}, ${schoolInfo.state || ""}`,
+            textStartX,
+            logoY + 20,
+            {
+              width: textWidth,
+              align: "left",
+            },
+          );
+
+        // -----------------------------
+        // ➖ Divider Line
+        // -----------------------------
+        const dividerY = logoY + 60;
+
+        doc
+          .moveTo(40, dividerY)
+          .lineTo(doc.page.width - 40, dividerY)
+          .stroke();
+
+        // -----------------------------
+        // 📄 REPORT TITLE
+        // -----------------------------
+        const titleY = dividerY + 15;
+
+        doc
+          .font("Helvetica-Bold")
+          .fontSize(14)
+          .text("Missing Marks Report", 0, titleY, {
+            align: "center",
+          });
+
+        // -----------------------------
+        // 📅 FROM DATE AND TO DATE
+        // -----------------------------
+        // -----------------------------
+        // 📅 FROM DATE AND TO DATE
+        // -----------------------------
+        const dateY = titleY + 25;
+
+        const pageLeft = 40;
+        const pageRight = doc.page.width - 40;
+        const availableWidth = pageRight - pageLeft;
+
+        doc.font("Helvetica-Bold").fontSize(10);
+
+        // From Date - Left side
+        doc.text(`From Date: ${fromDate || "Not Selected"}`, pageLeft, dateY, {
+          width: availableWidth / 2,
+          align: "left",
+        });
+
+        // To Date - Right side, within the same margin
+        doc.text(
+          `To Date: ${toDate || "Not Selected"}`,
+          pageLeft + availableWidth / 2,
+          dateY,
+          {
+            width: availableWidth / 2,
+            align: "left",
+          },
+        );
+
+        // -----------------------------
+        // 📊 TABLE HEADER START
+        // -----------------------------
+        let y = dateY + 25;
+        // 👉 proper gap after title
+
+        // -----------------------------
+        // 📊 TABLE HEADER START
+        // -----------------------------
+
+        const tableWidth = doc.page.width - 80; // full width with margins
+
+        const columns = [
+          {
+            label: "Teacher Code",
+            key: "code",
+            width: tableWidth * 0.15,
+          },
+          {
+            label: "Teacher Name",
+            key: "name",
+            width: tableWidth * 0.15,
+          },
+          {
+            label: "Marks Count",
+            key: "markscount",
+            width: tableWidth * 0.15,
+          },
+          {
+            label: "Remarks",
+            key: "remarks",
+            width: tableWidth * 0.15,
+          },
+        ];
+
+        const getTextHeight = (doc, text, width) => {
+          return doc.heightOfString(text || "-", {
+            width: width - 10,
+          });
+        };
+
+        const drawHeader = () => {
+          let x = 40;
+
+          doc.font("Helvetica-Bold").fontSize(9);
+
+          columns.forEach((col) => {
+            // ✅ Draw background FIRST
+            doc.rect(x, y, col.width, 25).fill("#f2f2f2");
+
+            // ✅ Draw border AFTER
+            doc.rect(x, y, col.width, 25).stroke();
+
+            // ✅ Reset text color (VERY IMPORTANT)
+            doc.fillColor("black");
+
+            // ✅ Draw text LAST
+            doc.text(col.label, x + 5, y + 7, {
+              width: col.width - 10,
+              align: "center",
+            });
+
+            x += col.width;
+          });
+
+          y += 25;
+        };
+
+        // doc.fontSize(9);
+        doc.fontSize(10);
+
+        const drawRow = (row, index) => {
+          let x = 40;
+
+          // 🔥 Calculate dynamic height
+          let maxHeight = 0;
+          let marksCount = 0;
+          const teacherId = row.teacher?._id;
+          const classId = row.class?._id;
+          const sectionId = row.section?._id;
+          const teacher_name = row.teacher?.name;
+          const teacher_code = row.teacher?.teacher_code;
+          const values = columns.map((col) => {
+            let value = "-";
+
+            switch (col.key) {
+              case "code":
+                value = teacher_code;
+                break;
+              case "name":
+                value = teacher_name;
+                break;
+              case "markscount":
+                const filteredData_marks = data_marks.filter(
+                  (item) =>
+                    item.class?.toString() === classId?.toString() &&
+                    item.section?.toString() === sectionId?.toString(),
+                );
+
+                marksCount = filteredData_marks.length;
+                value = marksCount;
+                break;
+              case "remarks":
+                if (marksCount > 0) {
+                  value = "Yes Marks Entered";
+                } else {
+                  value = "No Marks Entered";
+                }
+
+                break;
+
+                const balance =
+                  totalQuantity_op +
+                  totalQuantity_purchase -
+                  totalQuantity_stockissue;
+                value = balance;
+                break;
+            }
+
+            const height = getTextHeight(doc, value, col.width);
+            if (height > maxHeight) maxHeight = height;
+
+            return value;
+          });
+
+          const rowHeight = maxHeight + 10;
+
+          // 🔁 Page break
+          if (y + rowHeight > doc.page.height - 40) {
+            doc.addPage();
+            y = 50;
+            drawHeader();
+          }
+
+          // Zebra row (optional)
+          if (index % 2 === 0) {
+            doc
+              .rect(40, y, tableWidth, rowHeight)
+              .fill("#fafafa")
+              .fillColor("black");
+          }
+
+          // Draw cells
+          x = 40;
+
+          values.forEach((value, i) => {
+            const col = columns[i];
+
+            // Border
+            doc.rect(x, y, col.width, rowHeight).stroke();
+
+            // Text alignment
+            let alignment = "right";
+
+            if (col.key === "code" || col.key === "name") {
+              alignment = "left";
+            }
+
+            // Set conditional text color
+            if (col.key === "remarks") {
+              if (value === "Yes Marks Entered") {
+                doc.fillColor("#008000"); // Green
+              } else if (value === "No Marks Entered") {
+                doc.fillColor("#FF0000"); // Red
+              }
+            } else {
+              doc.fillColor("#000000"); // Black
+            }
+
+            // Draw text
+            doc.text(value || "-", x + 5, y + 5, {
+              width: col.width - 10,
+              align: alignment,
+            });
+
+            // Reset color
+            doc.fillColor("#000000");
+
+            x += col.width;
+          });
+
+          y += rowHeight;
+        };
+
+        drawHeader();
+
+        data.forEach((row, index) => {
+          drawRow(row, index);
+        });
+
+        doc.end();
+      } else {
+        res.status(200).json({
+          success: true,
+          data: data, // contains data
+        });
+      }
+    } catch (err) {
+      console.error(err);
+      // res.status(500).send("Error generating PDF");
+      console.error("Error generating InventoryBalancelist", err.message);
+      res.status(500).json({
+        success: false,
+        message: "Error generating InventoryBalancelist",
+      });
+    }
+  },
 };
 const transformMarksheetData = (data, subjectsData, examsData) => {
   const subjects = {};
