@@ -9258,6 +9258,14 @@ module.exports = {
         school: schoolObjectId,
       };
 
+      const selectedExamination = req.query.examination
+        ? new mongoose.Types.ObjectId(req.query.examination)
+        : null;
+
+      if (selectedExamination) {
+        detailFilter.examination = selectedExamination;
+      }
+
       if (Object.keys(dateFilter).length > 0) {
         detailFilter.msDate = dateFilter;
       }
@@ -9267,6 +9275,7 @@ module.exports = {
 
       const data_marks = await Marksheet.find(marksFilter)
         .populate("school")
+        .populate("examination")
         .lean();
       console.log(data_marks);
 
@@ -9315,7 +9324,7 @@ module.exports = {
           }
         }
 
-        if (data.length == 0) {
+        if (data_marks.length == 0) {
           // No Data Found (bold)
           doc
             .font("Helvetica-Bold")
@@ -9387,22 +9396,33 @@ module.exports = {
 
         doc.font("Helvetica-Bold").fontSize(10);
 
-        // From Date - Left side
-        doc.text(`From Date: ${fromDate || "Not Selected"}`, pageLeft, dateY, {
-          width: availableWidth / 2,
-          align: "left",
-        });
-
-        // To Date - Right side, within the same margin
+        // Examination
         doc.text(
-          `To Date: ${toDate || "Not Selected"}`,
-          pageLeft + availableWidth / 2,
+          `Examination: ${data_marks[0]?.examination?.examination_name || "Not Selected"}`,
+          pageLeft,
           dateY,
           {
             width: availableWidth / 2,
             align: "left",
           },
         );
+
+        // From Date - Left side
+        // doc.text(`From Date: ${fromDate || "Not Selected"}`, pageLeft, dateY, {
+        //   width: availableWidth / 2,
+        //   align: "left",
+        // });
+
+        // To Date - Right side, within the same margin
+        // doc.text(
+        //   `To Date: ${toDate || "Not Selected"}`,
+        //   pageLeft + availableWidth / 2,
+        //   dateY,
+        //   {
+        //     width: availableWidth / 2,
+        //     align: "left",
+        //   },
+        // );
 
         // -----------------------------
         // 📊 TABLE HEADER START
