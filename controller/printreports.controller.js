@@ -24,6 +24,15 @@ const Receiptdetail = require("../model/receiptdetail.model");
 const Journalvoucher = require("../model/journalvoucher.model");
 const Journalvoucherdetail = require("../model/journalvoucherdetail.model");
 
+const Purchaseinvoice = require("../model/purchaseinvoice.model");
+const Purchaseinvoicedetail = require("../model/purchaseinvoicedetail.model");
+
+const Openingstock = require("../model/openingstock.model");
+const Openingstockdetail = require("../model/openingstockdetail.model");
+
+const Stockissue = require("../model/stockissue.model");
+const Stockissuedetail = require("../model/stockissuedetail.model");
+
 const Appsetting = require("../model/appsetting.model");
 
 const dayjs = require("dayjs");
@@ -1603,6 +1612,1221 @@ module.exports = {
       res.status(500).json({
         success: false,
         message: "Error generating expense PDF",
+      });
+    }
+  },
+  printPurchaseInvoice: async (req, res) => {
+    try {
+      const filterQuery = {};
+      const schoolId = req.user.schoolId;
+      console.log(schoolId, "schoolId");
+
+      const appsettingData = await appsettings(schoolId);
+      console.log("appsettingData", appsettingData);
+      const print_tax =
+        (appsettingData && appsettingData.appsettingData?.print_tax) || false;
+
+      filterQuery["school"] = new mongoose.Types.ObjectId(schoolId);
+
+      let id = "";
+      if (req.query.id) {
+        id = new mongoose.Types.ObjectId(req.query.id);
+        filterQuery._id = id;
+      }
+
+      const printPurchaseinvoice = await Purchaseinvoice.findById(filterQuery)
+        .populate("school")
+        .populate("supplier")
+        .populate("warehouse")
+        .lean();
+
+      const printPurchaseinvoicedetail = await Purchaseinvoicedetail.find({
+        piId: id,
+      })
+        .populate("item")
+        .lean();
+
+      if (!printPurchaseinvoice) {
+        return res.status(404).json({
+          success: false,
+          message: "Invoice not found",
+        });
+      }
+
+      // ==============================
+      // PDF INIT
+      // ==============================
+
+      const doc = new PDFDocument({
+        // size: "A4",
+        // margin: 40
+        size: "A4",
+        layout: "landscape", // ✅ IMPORTANT
+        margin: 30,
+      });
+
+      res.writeHead(200, {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename=FeeInvoice-${printPurchaseinvoice.piCode}.pdf`,
+      });
+
+      doc.pipe(res);
+
+      const schoolInfo = printPurchaseinvoice.school || {};
+
+      // ==============================
+      // HEADER WITH LOGO
+      // ==============================
+
+      const logoX = 40;
+      const logoY = 30;
+      const logoWidth = 55;
+
+      const textStartX = logoX + logoWidth + 15;
+
+      // LOGO
+      if (schoolInfo?.school_image) {
+        try {
+          const img = await axios.get(schoolInfo.school_image, {
+            responseType: "arraybuffer",
+          });
+
+          doc.image(img.data, logoX, logoY, {
+            width: logoWidth,
+            height: 55,
+          });
+        } catch (err) {
+          console.log("Logo load failed");
+        }
+      }
+
+      // SCHOOL NAME
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(16)
+        .text(schoolInfo.school_name || "School Name", textStartX, logoY, {
+          align: "left",
+        });
+
+      // ADDRESS
+      doc
+        .font("Helvetica")
+        .fontSize(10)
+        .text(
+          `${schoolInfo.address || ""}, ${schoolInfo.city || ""}`,
+          textStartX,
+          logoY + 22,
+        );
+
+      doc.text(
+        `${schoolInfo.state || ""}, ${schoolInfo.country || ""}`,
+        textStartX,
+        logoY + 38,
+      );
+
+      // DIVIDER
+      const dividerY = logoY + 70;
+
+      doc
+        .moveTo(40, dividerY)
+        .lineTo(doc.page.width - 40, dividerY)
+        .stroke();
+
+      // ==============================
+      // REPORT TITLE
+      // ==============================
+
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(18)
+        .text("PURCHASE INVOICE", 0, dividerY + 15, {
+          align: "center",
+        });
+
+      let y = dividerY + 55;
+
+      // ==============================
+      // INVOICE DETAILS
+      // ==============================
+
+      const leftX = 50;
+      const rightX = 320;
+
+      const labelWidth = 110;
+      const valueWidth = 180;
+
+      const rowGap = 25;
+
+      const drawField = (label, value, x, currentY) => {
+        doc.font("Helvetica-Bold").fontSize(10).text(label, x, currentY, {
+          width: labelWidth,
+        });
+
+        doc.font("Helvetica").text(value || "-", x + labelWidth, currentY, {
+          width: valueWidth,
+        });
+      };
+
+      // ROW 1
+      drawField("Invoice # :", printPurchaseinvoice.piCode, leftX, y);
+
+      drawField(
+        "Invoice Date :",
+        dayjs(printPurchaseinvoice.invoiceDate).format("DD/MM/YYYY"),
+        rightX,
+        y,
+      );
+
+      y += rowGap;
+
+      // ROW 2
+      drawField("Supplier :", printPurchaseinvoice.supplier?.name, leftX, y);
+
+      drawField(
+        "Warehouse :",
+        printPurchaseinvoice.warehouse?.warehouse_name,
+        rightX,
+        y,
+      );
+
+      y += rowGap;
+
+      // ROW 3
+      drawField("Status :", printPurchaseinvoice.status, leftX, y);
+
+      y += 40;
+
+      // ==============================
+      // TABLE CONFIG
+      // ==============================
+
+      const tableX = 40;
+
+      const columns = [
+        { label: "S.No", width: 45 },
+        { label: "Description", width: 170 },
+        { label: "Qty", width: 90 },
+        { label: "Price", width: 80 },
+        { label: "Gross", width: 80 },
+        { label: "Discount", width: 80 },
+
+        ...(print_tax
+          ? [
+              { label: "Tax %", width: 70 },
+              { label: "Tax Amount", width: 90 },
+              { label: "Taxable Amount", width: 100 },
+            ]
+          : []),
+
+        { label: "Net", width: 80 },
+      ];
+      const availableWidth =
+        doc.page.width - doc.page.margins.left - doc.page.margins.right;
+
+      const totalWidth = columns.reduce((sum, c) => sum + c.width, 0);
+
+      if (totalWidth > availableWidth) {
+        const scale = availableWidth / totalWidth;
+
+        columns.forEach((col) => {
+          col.width = Math.floor(col.width * scale);
+        });
+      }
+
+      // ==============================
+      // DRAW TABLE HEADER
+      // ==============================
+
+      const drawTableHeader = () => {
+        let x = tableX;
+
+        doc.font("Helvetica-Bold").fontSize(9);
+
+        columns.forEach((col) => {
+          doc.rect(x, y, col.width, 25).fill("#f2f2f2");
+
+          doc.rect(x, y, col.width, 25).stroke();
+
+          doc.fillColor("black").text(col.label, x + 5, y + 8, {
+            width: col.width - 10,
+            align: "center",
+          });
+
+          x += col.width;
+        });
+
+        y += 25;
+      };
+
+      drawTableHeader();
+
+      // ==============================
+      // DRAW ROW
+      // ==============================
+
+      const drawRow = (item, index) => {
+        let x = tableX;
+
+        const rowHeight = 30;
+
+        // PAGE BREAK
+        if (y + rowHeight > doc.page.height - 50) {
+          doc.addPage();
+          y = 50;
+          drawTableHeader();
+        }
+
+        const row = [
+          index + 1,
+          item.item?.name || "-",
+          Number(item.quantity || 0).toFixed(0),
+          Number(item.purchase_price || 0).toFixed(0),
+          Number(item.grossAmount || 0).toFixed(0),
+          Number(item.discountAmount || 0).toFixed(0),
+
+          ...(print_tax
+            ? [
+                Number(item.tax_percent || 0).toFixed(0),
+                Number(item.tax_amount || 0).toFixed(0),
+                Number(item.taxable_amount || 0).toFixed(0),
+              ]
+            : []),
+
+          Number(item.netAmount || 0).toFixed(0),
+        ];
+
+        row.forEach((cell, i) => {
+          const col = columns[i];
+
+          const isNumberColumn = [
+            "Qty",
+            "Price",
+            "Gross",
+            "Discount",
+            "Tax %",
+            "Tax Amount",
+            "Taxable Amount",
+            "Net",
+          ].includes(col.label);
+
+          doc.rect(x, y, col.width, rowHeight).stroke();
+
+          doc
+            .font("Helvetica")
+            .fontSize(9)
+            .fillColor("black")
+            .text(String(cell), x + 5, y + 8, {
+              width: col.width - 10,
+              align: isNumberColumn ? "right" : "left",
+              // align: i >= 3 ? "right" : "left"
+            });
+
+          x += col.width;
+        });
+
+        y += rowHeight;
+      };
+
+      // ==============================
+      // TABLE ROWS
+      // ==============================
+
+      printPurchaseinvoicedetail.forEach((item, index) => {
+        drawRow(item, index);
+      });
+
+      // ==============================
+      // TOTAL ROW
+      // ==============================
+
+      let x = tableX;
+
+      const totals = printPurchaseinvoicedetail.reduce(
+        (acc, item) => {
+          acc.gross += Number(item.grossAmount || 0);
+          acc.discount += Number(item.discountAmount || 0);
+          acc.taxPercent += Number(item.tax_percent || 0);
+          acc.taxAmount += Number(item.tax_amount || 0);
+          acc.taxable += Number(item.taxable_amount || 0);
+          acc.net += Number(item.netAmount || 0);
+
+          return acc;
+        },
+        {
+          gross: 0,
+          discount: 0,
+          taxPercent: 0,
+          taxAmount: 0,
+          taxable: 0,
+          net: 0,
+        },
+      );
+
+      const totalRow = [
+        "",
+        "",
+        "TOTAL",
+        "",
+
+        totals.gross.toFixed(0),
+        totals.discount.toFixed(0),
+
+        ...(print_tax
+          ? ["", totals.taxAmount.toFixed(0), totals.taxable.toFixed(0)]
+          : []),
+
+        totals.net.toFixed(0),
+      ];
+      totalRow.forEach((cell, i) => {
+        const col = columns[i];
+
+        doc.rect(x, y, col.width, 30).fillAndStroke("#f9f9f9", "#000");
+
+        doc
+          .font("Helvetica-Bold")
+          .fontSize(9)
+          .fillColor("black")
+          .text(String(cell), x + 5, y + 8, {
+            width: col.width - 10,
+            align: i >= 3 ? "right" : "center",
+          });
+
+        x += col.width;
+      });
+
+      y += 50;
+
+      // ==============================
+      // FOOTER
+      // ==============================
+
+      doc
+        .font("Helvetica")
+        .fontSize(10)
+        .text("Authorized Signature", doc.page.width - 280, y);
+
+      // ==============================
+      // END PDF
+      // ==============================
+
+      doc.end();
+    } catch (err) {
+      console.error("Error generating invoice PDF", err);
+
+      res.status(500).json({
+        success: false,
+        message: "Error generating invoice PDF",
+      });
+    }
+  },
+  printOpeningStock: async (req, res) => {
+    try {
+      const filterQuery = {};
+      const schoolId = req.user.schoolId;
+      console.log(schoolId, "schoolId");
+
+      const appsettingData = await appsettings(schoolId);
+      console.log("appsettingData", appsettingData);
+      const print_tax =
+        (appsettingData && appsettingData.appsettingData?.print_tax) || false;
+
+      filterQuery["school"] = new mongoose.Types.ObjectId(schoolId);
+
+      let id = "";
+      if (req.query.id) {
+        id = new mongoose.Types.ObjectId(req.query.id);
+        filterQuery._id = id;
+      }
+      const printOpeningstock = await Openingstock.findById(filterQuery)
+        .populate("school")
+        .populate("warehouse")
+        .lean();
+
+      const printOpeningstockdetail = await Openingstockdetail.find({
+        osId: id,
+      })
+        .populate("item")
+        .lean();
+
+      if (!printOpeningstock) {
+        return res.status(404).json({
+          success: false,
+          message: "Invoice not found",
+        });
+      }
+
+      // ==============================
+      // PDF INIT
+      // ==============================
+
+      const doc = new PDFDocument({
+        // size: "A4",
+        // margin: 40
+        size: "A4",
+        layout: "landscape", // ✅ IMPORTANT
+        margin: 30,
+      });
+
+      res.writeHead(200, {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename=OpeningStock-${printOpeningstock.osCode}.pdf`,
+      });
+
+      doc.pipe(res);
+
+      const schoolInfo = printOpeningstock.school || {};
+
+      // ==============================
+      // HEADER WITH LOGO
+      // ==============================
+
+      const logoX = 40;
+      const logoY = 30;
+      const logoWidth = 55;
+
+      const textStartX = logoX + logoWidth + 15;
+
+      // LOGO
+      if (schoolInfo?.school_image) {
+        try {
+          const img = await axios.get(schoolInfo.school_image, {
+            responseType: "arraybuffer",
+          });
+
+          doc.image(img.data, logoX, logoY, {
+            width: logoWidth,
+            height: 55,
+          });
+        } catch (err) {
+          console.log("Logo load failed");
+        }
+      }
+
+      // SCHOOL NAME
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(16)
+        .text(schoolInfo.school_name || "School Name", textStartX, logoY, {
+          align: "left",
+        });
+
+      // ADDRESS
+      doc
+        .font("Helvetica")
+        .fontSize(10)
+        .text(
+          `${schoolInfo.address || ""}, ${schoolInfo.city || ""}`,
+          textStartX,
+          logoY + 22,
+        );
+
+      doc.text(
+        `${schoolInfo.state || ""}, ${schoolInfo.country || ""}`,
+        textStartX,
+        logoY + 38,
+      );
+
+      // DIVIDER
+      const dividerY = logoY + 70;
+
+      doc
+        .moveTo(40, dividerY)
+        .lineTo(doc.page.width - 40, dividerY)
+        .stroke();
+
+      // ==============================
+      // REPORT TITLE
+      // ==============================
+
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(18)
+        .text("OPENING STOCK", 0, dividerY + 15, {
+          align: "center",
+        });
+
+      let y = dividerY + 55;
+
+      // ==============================
+      // INVOICE DETAILS
+      // ==============================
+
+      const leftX = 50;
+      const rightX = 320;
+
+      const labelWidth = 110;
+      const valueWidth = 180;
+
+      const rowGap = 25;
+
+      const drawField = (label, value, x, currentY) => {
+        doc.font("Helvetica-Bold").fontSize(10).text(label, x, currentY, {
+          width: labelWidth,
+        });
+
+        doc.font("Helvetica").text(value || "-", x + labelWidth, currentY, {
+          width: valueWidth,
+        });
+      };
+
+      // ROW 1
+      drawField("Opening stock # :", printOpeningstock.piCode, leftX, y);
+
+      drawField(
+        "Opening Stock Date :",
+        dayjs(printOpeningstock.transDate).format("DD/MM/YYYY"),
+        rightX,
+        y,
+      );
+
+      y += rowGap;
+
+      // ROW 2
+      drawField(
+        "Warehouse : ",
+        printOpeningstock.warehouse?.warehouse_name,
+        leftX,
+        y,
+      );
+
+      // drawField(
+      //   "Warehouse :",
+      //   printOpeningstock.warehouse?.warehouse_name,
+      //   rightX,
+      //   y,
+      // );
+
+      y += rowGap;
+
+      // ROW 3
+      drawField("Status :", printOpeningstock.status, leftX, y);
+
+      y += 40;
+
+      // ==============================
+      // TABLE CONFIG
+      // ==============================
+
+      const tableX = 40;
+
+      const columns = [
+        { label: "S.No", width: 45 },
+        { label: "Description", width: 170 },
+        { label: "Qty", width: 90 },
+        { label: "Price", width: 80 },
+        { label: "Gross", width: 80 },
+        // { label: "Discount", width: 80 },
+
+        // ...(print_tax
+        //   ? [
+        //       { label: "Tax %", width: 70 },
+        //       { label: "Tax Amount", width: 90 },
+        //       { label: "Taxable Amount", width: 100 },
+        //     ]
+        //   : []),
+
+        // { label: "Net", width: 80 },
+      ];
+      const availableWidth =
+        doc.page.width - doc.page.margins.left - doc.page.margins.right;
+
+      const totalWidth = columns.reduce((sum, c) => sum + c.width, 0);
+
+      if (totalWidth > availableWidth) {
+        const scale = availableWidth / totalWidth;
+
+        columns.forEach((col) => {
+          col.width = Math.floor(col.width * scale);
+        });
+      }
+
+      // ==============================
+      // DRAW TABLE HEADER
+      // ==============================
+
+      const drawTableHeader = () => {
+        let x = tableX;
+
+        doc.font("Helvetica-Bold").fontSize(9);
+
+        columns.forEach((col) => {
+          doc.rect(x, y, col.width, 25).fill("#f2f2f2");
+
+          doc.rect(x, y, col.width, 25).stroke();
+
+          doc.fillColor("black").text(col.label, x + 5, y + 8, {
+            width: col.width - 10,
+            align: "center",
+          });
+
+          x += col.width;
+        });
+
+        y += 25;
+      };
+
+      drawTableHeader();
+
+      // ==============================
+      // DRAW ROW
+      // ==============================
+
+      const drawRow = (item, index) => {
+        let x = tableX;
+
+        const rowHeight = 30;
+
+        // PAGE BREAK
+        if (y + rowHeight > doc.page.height - 50) {
+          doc.addPage();
+          y = 50;
+          drawTableHeader();
+        }
+
+        const row = [
+          index + 1,
+          item.item?.name || "-",
+          Number(item.quantity || 0).toFixed(0),
+          Number(item.purchase_price || 0).toFixed(0),
+          Number(item.grossAmount || 0).toFixed(0),
+          // Number(item.discountAmount || 0).toFixed(0),
+
+          // ...(print_tax
+          //   ? [
+          //       Number(item.tax_percent || 0).toFixed(0),
+          //       Number(item.tax_amount || 0).toFixed(0),
+          //       Number(item.taxable_amount || 0).toFixed(0),
+          //     ]
+          //   : []),
+
+          // Number(item.netAmount || 0).toFixed(0),
+        ];
+
+        row.forEach((cell, i) => {
+          const col = columns[i];
+
+          const isNumberColumn = [
+            "Qty",
+            "Price",
+            "Gross",
+            // "Discount",
+            // "Tax %",
+            // "Tax Amount",
+            // "Taxable Amount",
+            // "Net",
+          ].includes(col.label);
+
+          doc.rect(x, y, col.width, rowHeight).stroke();
+
+          doc
+            .font("Helvetica")
+            .fontSize(9)
+            .fillColor("black")
+            .text(String(cell), x + 5, y + 8, {
+              width: col.width - 10,
+              align: isNumberColumn ? "right" : "left",
+              // align: i >= 3 ? "right" : "left"
+            });
+
+          x += col.width;
+        });
+
+        y += rowHeight;
+      };
+
+      // ==============================
+      // TABLE ROWS
+      // ==============================
+
+      printOpeningstockdetail.forEach((item, index) => {
+        drawRow(item, index);
+      });
+
+      // ==============================
+      // TOTAL ROW
+      // ==============================
+
+      let x = tableX;
+
+      const totals = printOpeningstockdetail.reduce(
+        (acc, item) => {
+          acc.gross += Number(item.grossAmount || 0);
+          // acc.discount += Number(item.discountAmount || 0);
+          // acc.taxPercent += Number(item.tax_percent || 0);
+          // acc.taxAmount += Number(item.tax_amount || 0);
+          // acc.taxable += Number(item.taxable_amount || 0);
+          // acc.net += Number(item.netAmount || 0);
+
+          return acc;
+        },
+        {
+          gross: 0,
+          // discount: 0,
+          // taxPercent: 0,
+          // taxAmount: 0,
+          // taxable: 0,
+          // net: 0,
+        },
+      );
+
+      const totalRow = [
+        "",
+        "",
+        "TOTAL",
+        "",
+
+        totals.gross.toFixed(0),
+        // totals.discount.toFixed(0),
+
+        // ...(print_tax
+        //   ? ["", totals.taxAmount.toFixed(0), totals.taxable.toFixed(0)]
+        //   : []),
+
+        // totals.net.toFixed(0),
+      ];
+      totalRow.forEach((cell, i) => {
+        const col = columns[i];
+
+        doc.rect(x, y, col.width, 30).fillAndStroke("#f9f9f9", "#000");
+
+        doc
+          .font("Helvetica-Bold")
+          .fontSize(9)
+          .fillColor("black")
+          .text(String(cell), x + 5, y + 8, {
+            width: col.width - 10,
+            align: i >= 3 ? "right" : "center",
+          });
+
+        x += col.width;
+      });
+
+      y += 50;
+
+      // ==============================
+      // FOOTER
+      // ==============================
+
+      doc
+        .font("Helvetica")
+        .fontSize(10)
+        .text("Authorized Signature", doc.page.width - 280, y);
+
+      // ==============================
+      // END PDF
+      // ==============================
+
+      doc.end();
+    } catch (err) {
+      console.error("Error generating invoice PDF", err);
+
+      res.status(500).json({
+        success: false,
+        message: "Error generating invoice PDF",
+      });
+    }
+  },
+  printStockIssue: async (req, res) => {
+    try {
+      const filterQuery = {};
+      const schoolId = req.user.schoolId;
+      console.log(schoolId, "schoolId");
+
+      const appsettingData = await appsettings(schoolId);
+      console.log("appsettingData", appsettingData);
+      const print_tax =
+        (appsettingData && appsettingData.appsettingData?.print_tax) || false;
+
+      filterQuery["school"] = new mongoose.Types.ObjectId(schoolId);
+
+      let id = "";
+      if (req.query.id) {
+        id = new mongoose.Types.ObjectId(req.query.id);
+        filterQuery._id = id;
+      }
+
+      const printStockissue = await Stockissue.findById(filterQuery)
+        .populate("school")
+        .populate("employee")
+        .populate("warehouse")
+        .lean();
+
+      const printStockissuedetail = await Stockissuedetail.find({
+        siId: id,
+      })
+        .populate("item")
+        .lean();
+
+      if (!printStockissue) {
+        return res.status(404).json({
+          success: false,
+          message: "Invoice not found",
+        });
+      }
+
+      // ==============================
+      // PDF INIT
+      // ==============================
+
+      const doc = new PDFDocument({
+        // size: "A4",
+        // margin: 40
+        size: "A4",
+        layout: "landscape", // ✅ IMPORTANT
+        margin: 30,
+      });
+
+      res.writeHead(200, {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename=StockIssue-${printStockissue.siCode}.pdf`,
+      });
+
+      doc.pipe(res);
+
+      const schoolInfo = printStockissue.school || {};
+
+      // ==============================
+      // HEADER WITH LOGO
+      // ==============================
+
+      const logoX = 40;
+      const logoY = 30;
+      const logoWidth = 55;
+
+      const textStartX = logoX + logoWidth + 15;
+
+      // LOGO
+      if (schoolInfo?.school_image) {
+        try {
+          const img = await axios.get(schoolInfo.school_image, {
+            responseType: "arraybuffer",
+          });
+
+          doc.image(img.data, logoX, logoY, {
+            width: logoWidth,
+            height: 55,
+          });
+        } catch (err) {
+          console.log("Logo load failed");
+        }
+      }
+
+      // SCHOOL NAME
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(16)
+        .text(schoolInfo.school_name || "School Name", textStartX, logoY, {
+          align: "left",
+        });
+
+      // ADDRESS
+      doc
+        .font("Helvetica")
+        .fontSize(10)
+        .text(
+          `${schoolInfo.address || ""}, ${schoolInfo.city || ""}`,
+          textStartX,
+          logoY + 22,
+        );
+
+      doc.text(
+        `${schoolInfo.state || ""}, ${schoolInfo.country || ""}`,
+        textStartX,
+        logoY + 38,
+      );
+
+      // DIVIDER
+      const dividerY = logoY + 70;
+
+      doc
+        .moveTo(40, dividerY)
+        .lineTo(doc.page.width - 40, dividerY)
+        .stroke();
+
+      // ==============================
+      // REPORT TITLE
+      // ==============================
+
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(18)
+        .text("STOCK ISSUE", 0, dividerY + 15, {
+          align: "center",
+        });
+
+      let y = dividerY + 55;
+
+      // ==============================
+      // INVOICE DETAILS
+      // ==============================
+
+      const leftX = 50;
+      const rightX = 320;
+
+      const labelWidth = 110;
+      const valueWidth = 180;
+
+      const rowGap = 25;
+
+      const drawField = (label, value, x, currentY) => {
+        doc.font("Helvetica-Bold").fontSize(10).text(label, x, currentY, {
+          width: labelWidth,
+        });
+
+        doc.font("Helvetica").text(value || "-", x + labelWidth, currentY, {
+          width: valueWidth,
+        });
+      };
+
+      // ROW 1
+      drawField("Stoci Issue # :", printStockissue.siCode, leftX, y);
+
+      drawField(
+        "Issue Date :",
+        dayjs(printStockissue.issueDate).format("DD/MM/YYYY"),
+        rightX,
+        y,
+      );
+
+      y += rowGap;
+
+      // ROW 2
+      drawField("Employee :", printStockissue.employee?.name, leftX, y);
+
+      drawField(
+        "Warehouse :",
+        printStockissue.warehouse?.warehouse_name,
+        rightX,
+        y,
+      );
+
+      y += rowGap;
+
+      // ROW 3
+      drawField("Status :", printStockissue.status, leftX, y);
+
+      y += 40;
+
+      // ==============================
+      // TABLE CONFIG
+      // ==============================
+
+      const tableX = 40;
+
+      const columns = [
+        { label: "S.No", width: 45 },
+        { label: "Description", width: 170 },
+        { label: "Qty", width: 90 },
+        { label: "Price", width: 80 },
+        { label: "Gross", width: 80 },
+        // { label: "Discount", width: 80 },
+
+        // ...(print_tax
+        //   ? [
+        //       { label: "Tax %", width: 70 },
+        //       { label: "Tax Amount", width: 90 },
+        //       { label: "Taxable Amount", width: 100 },
+        //     ]
+        //   : []),
+
+        // { label: "Net", width: 80 },
+      ];
+      const availableWidth =
+        doc.page.width - doc.page.margins.left - doc.page.margins.right;
+
+      const totalWidth = columns.reduce((sum, c) => sum + c.width, 0);
+
+      if (totalWidth > availableWidth) {
+        const scale = availableWidth / totalWidth;
+
+        columns.forEach((col) => {
+          col.width = Math.floor(col.width * scale);
+        });
+      }
+
+      // ==============================
+      // DRAW TABLE HEADER
+      // ==============================
+
+      const drawTableHeader = () => {
+        let x = tableX;
+
+        doc.font("Helvetica-Bold").fontSize(9);
+
+        columns.forEach((col) => {
+          doc.rect(x, y, col.width, 25).fill("#f2f2f2");
+
+          doc.rect(x, y, col.width, 25).stroke();
+
+          doc.fillColor("black").text(col.label, x + 5, y + 8, {
+            width: col.width - 10,
+            align: "center",
+          });
+
+          x += col.width;
+        });
+
+        y += 25;
+      };
+
+      drawTableHeader();
+
+      // ==============================
+      // DRAW ROW
+      // ==============================
+
+      const drawRow = (item, index) => {
+        let x = tableX;
+
+        const rowHeight = 30;
+
+        // PAGE BREAK
+        if (y + rowHeight > doc.page.height - 50) {
+          doc.addPage();
+          y = 50;
+          drawTableHeader();
+        }
+
+        const row = [
+          index + 1,
+          item.item?.name || "-",
+          Number(item.quantity || 0).toFixed(0),
+          Number(item.purchase_price || 0).toFixed(0),
+          Number(item.grossAmount || 0).toFixed(0),
+          // Number(item.discountAmount || 0).toFixed(0),
+
+          // ...(print_tax
+          //   ? [
+          //       Number(item.tax_percent || 0).toFixed(0),
+          //       Number(item.tax_amount || 0).toFixed(0),
+          //       Number(item.taxable_amount || 0).toFixed(0),
+          //     ]
+          //   : []),
+
+          // Number(item.netAmount || 0).toFixed(0),
+        ];
+
+        row.forEach((cell, i) => {
+          const col = columns[i];
+
+          const isNumberColumn = [
+            "Qty",
+            "Price",
+            "Gross",
+            // "Discount",
+            // "Tax %",
+            // "Tax Amount",
+            // "Taxable Amount",
+            // "Net",
+          ].includes(col.label);
+
+          doc.rect(x, y, col.width, rowHeight).stroke();
+
+          doc
+            .font("Helvetica")
+            .fontSize(9)
+            .fillColor("black")
+            .text(String(cell), x + 5, y + 8, {
+              width: col.width - 10,
+              align: isNumberColumn ? "right" : "left",
+              // align: i >= 3 ? "right" : "left"
+            });
+
+          x += col.width;
+        });
+
+        y += rowHeight;
+      };
+
+      // ==============================
+      // TABLE ROWS
+      // ==============================
+
+      printStockissuedetail.forEach((item, index) => {
+        drawRow(item, index);
+      });
+
+      // ==============================
+      // TOTAL ROW
+      // ==============================
+
+      let x = tableX;
+
+      const totals = printStockissuedetail.reduce(
+        (acc, item) => {
+          acc.gross += Number(item.grossAmount || 0);
+          // acc.discount += Number(item.discountAmount || 0);
+          // acc.taxPercent += Number(item.tax_percent || 0);
+          // acc.taxAmount += Number(item.tax_amount || 0);
+          // acc.taxable += Number(item.taxable_amount || 0);
+          // acc.net += Number(item.netAmount || 0);
+
+          return acc;
+        },
+        {
+          gross: 0,
+          // discount: 0,
+          // taxPercent: 0,
+          // taxAmount: 0,
+          // taxable: 0,
+          // net: 0,
+        },
+      );
+
+      const totalRow = [
+        "",
+        "",
+        "TOTAL",
+        "",
+
+        totals.gross.toFixed(0),
+        // totals.discount.toFixed(0),
+
+        // ...(print_tax
+        //   ? ["", totals.taxAmount.toFixed(0), totals.taxable.toFixed(0)]
+        //   : []),
+
+        // totals.net.toFixed(0),
+      ];
+      totalRow.forEach((cell, i) => {
+        const col = columns[i];
+
+        doc.rect(x, y, col.width, 30).fillAndStroke("#f9f9f9", "#000");
+
+        doc
+          .font("Helvetica-Bold")
+          .fontSize(9)
+          .fillColor("black")
+          .text(String(cell), x + 5, y + 8, {
+            width: col.width - 10,
+            align: i >= 3 ? "right" : "center",
+          });
+
+        x += col.width;
+      });
+
+      y += 50;
+
+      // ==============================
+      // FOOTER
+      // ==============================
+
+      doc
+        .font("Helvetica")
+        .fontSize(10)
+        .text("Authorized Signature", doc.page.width - 280, y);
+
+      // ==============================
+      // END PDF
+      // ==============================
+
+      doc.end();
+    } catch (err) {
+      console.error("Error generating invoice PDF", err);
+
+      res.status(500).json({
+        success: false,
+        message: "Error generating invoice PDF",
       });
     }
   },
