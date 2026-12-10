@@ -9448,8 +9448,8 @@ module.exports = {
             width: tableWidth * 0.15,
           },
           {
-            label: "Marks Count",
-            key: "markscount",
+            label: "Subjects Count",
+            key: "subjectscount",
             width: tableWidth * 0.15,
           },
           {
@@ -9500,7 +9500,7 @@ module.exports = {
 
           // 🔥 Calculate dynamic height
           let maxHeight = 0;
-          let marksCount = 0;
+          let subjectsCount = 0;
           const teacherId = row.teacher?._id;
           const classId = row.class?._id;
           const sectionId = row.section?._id;
@@ -9516,18 +9516,18 @@ module.exports = {
               case "name":
                 value = teacher_name;
                 break;
-              case "markscount":
+              case "subjectscount":
                 const filteredData_marks = data_marks.filter(
                   (item) =>
                     item.class?.toString() === classId?.toString() &&
                     item.section?.toString() === sectionId?.toString(),
                 );
 
-                marksCount = filteredData_marks.length;
-                value = marksCount;
+                subjectsCount = filteredData_marks.length;
+                value = subjectsCount;
                 break;
               case "remarks":
-                if (marksCount > 0) {
+                if (subjectsCount > 0) {
                   value = "Yes Marks Entered";
                 } else {
                   value = "No Marks Entered";
