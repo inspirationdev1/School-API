@@ -4110,41 +4110,6 @@ module.exports = {
 
       const reportData = [working_day_obj, present_day_obj];
 
-      // const reportData = [
-      //     {
-      //         row_name: "Working Days",
-      //         June: 16,
-      //         July: 26,
-      //         August: 22,
-      //         September: 15,
-      //         October: 23,
-      //         November: 22,
-      //         December: 25,
-      //         January: 20,
-      //         February: 23,
-      //         March: 18,
-      //         April: 12,
-      //         Total: 222,
-      //         Percentage: 100
-      //     },
-      //     {
-      //         row_name: "Present Days",
-      //         June: 16,
-      //         July: 26,
-      //         August: 19,
-      //         September: 15,
-      //         October: 22,
-      //         November: 20,
-      //         December: 23,
-      //         January: 20,
-      //         February: 15,
-      //         March: 17,
-      //         April: 12,
-      //         Total: 205,
-      //         Percentage: 92
-      //     }
-      // ];
-
       const dynamicColumns = Object.keys(reportData[0]).filter(
         (key) => key !== "row_name" && key !== "Total" && key !== "Percentage",
       );
@@ -5084,7 +5049,21 @@ module.exports = {
 
       const working_day_obj = workingdaysData.reduce(
         (acc, item) => {
-          acc[item.month_name] = item.work_days; // June:16, July:26...
+          const classIdList = item?.class ?? [];
+          console.log(classIdList);
+          let work_days = item?.work_days ?? 0;
+          if (classIdList.length > 0) {
+            const selectedClassId = filterQuery.class; // Your selected class ID
+            const isClassExists = classIdList.some(
+              (id) => id.toString() === selectedClassId.toString(),
+            );
+            if (isClassExists) {
+              work_days = item?.class_work_days ?? 0;
+            }
+            console.log("Is Class Exists:", isClassExists);
+            console.log("Work Days:", work_days);
+          }
+          acc[item.month_name] = work_days; // June:16, July:26...
           acc.Total += item.work_days; // calculate total
           return acc;
         },
