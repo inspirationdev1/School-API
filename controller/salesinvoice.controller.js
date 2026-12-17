@@ -792,8 +792,8 @@ module.exports = {
           siCode: item?.siCode,
           uniqueId: uniqueId,
           paymentMethod: paymentMethod,
-          invAmount: item?.balanceAmount,
-          paidAmount: item?.balanceAmount,
+          invAmount: item?.balanceAmount || item?.totalNetAmount || 0,
+          paidAmount: item?.balanceAmount || item?.totalNetAmount || 0,
           remarks: "",
           year: item?.year,
           month: item?.month,
@@ -801,7 +801,7 @@ module.exports = {
         };
 
         invoiceList.push({ ...objInv });
-        totalAmount += item?.balanceAmount;
+        totalAmount += item?.balanceAmount || item?.totalNetAmount || 0;
       }
 
       if (invoiceList.length == 0) {
