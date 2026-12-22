@@ -27,6 +27,7 @@ module.exports = {
       const schoolId = req.user.schoolId;
       console.log(schoolId, "schoolId");
       filterQuery["school"] = schoolId;
+      filterQuery["status"] = "active";
 
       if (req.query.hasOwnProperty("search")) {
         const search = req.query.search.trim();
