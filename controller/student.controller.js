@@ -27,7 +27,6 @@ module.exports = {
       const schoolId = req.user.schoolId;
       console.log(schoolId, "schoolId");
       filterQuery["school"] = schoolId;
-      filterQuery["status"] = "active";
 
       if (req.query.hasOwnProperty("search")) {
         const search = req.query.search.trim();
@@ -61,6 +60,10 @@ module.exports = {
         filterQuery["parent"] = req.query.parent;
       }
 
+      if (req.query.hasOwnProperty("status")) {
+        filterQuery["status"] = req.query.status;
+      }
+
       if (req.user?.role === "STUDENT") {
         filterQuery["_id"] = req.user.id;
       }
@@ -85,18 +88,6 @@ module.exports = {
 
         console.log("classIds:", classIds);
         console.log("sectionIds:", sectionIds);
-
-        // if (classIds.length > 0) {
-        //   filterQuery["student_class"] = {
-        //     $in: classIds,
-        //   };
-        // }
-
-        // if (sectionIds.length > 0) {
-        //   filterQuery["section"] = {
-        //     $in: sectionIds,
-        //   };
-        // }
       }
 
       const filteredStudents = await Student.find(filterQuery)
