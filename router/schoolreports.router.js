@@ -34,6 +34,7 @@ const {
   getInventoryBalanceListPrint,
   getMissingAttendancePrint,
   getMissingMarksPrint,
+  getStudentCountPrint,
 } = require("../controller/schoolreports.controller");
 
 router.get(
@@ -205,5 +206,11 @@ router.post(
   "/missing-marks-print",
   authMiddleware(["SCHOOL", "USER"]),
   getMissingMarksPrint,
+);
+
+router.post(
+  "/student-count-print",
+  authMiddleware(["SCHOOL", "USER", "TEACHER", "STUDENT", "PARENT"]),
+  getStudentCountPrint,
 );
 module.exports = router;
