@@ -9610,6 +9610,473 @@ module.exports = {
       });
     }
   },
+  getStudentCountPrint: async (req, res) => {
+    try {
+      const filterQuery = {};
+      const schoolId = req.user.schoolId;
+      console.log(schoolId, "schoolId");
+      filterQuery["school"] = new mongoose.Types.ObjectId(schoolId);
+
+      if (req.query.class) {
+        const classId = new mongoose.Types.ObjectId(req.query.class);
+        filterQuery.student_class = classId;
+      }
+
+      if (req.query.section) {
+        const sectionId = new mongoose.Types.ObjectId(req.query.section);
+        filterQuery.section = sectionId;
+      }
+      let requesttype = "";
+      if (req.query.requesttype) {
+        requesttype = req.query?.requesttype;
+      }
+
+      const data = await Student.aggregate([
+        {
+          $match: filterQuery,
+        },
+        {
+          $group: {
+            _id: {
+              class: "$student_class",
+              section: "$section",
+              school: "$school",
+            },
+            studentCount: {
+              $sum: 1,
+            },
+          },
+        },
+        {
+          $lookup: {
+            from: "classes",
+            localField: "_id.class",
+            foreignField: "_id",
+            as: "classData",
+          },
+        },
+        {
+          $lookup: {
+            from: "sections",
+            localField: "_id.section",
+            foreignField: "_id",
+            as: "sectionData",
+          },
+        },
+        {
+          $lookup: {
+            from: "schools",
+            localField: "_id.school",
+            foreignField: "_id",
+            as: "schoolData",
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            classId: "$_id.class",
+            sectionId: "$_id.section",
+            schoolId: "$_id.school",
+            className: {
+              $arrayElemAt: ["$classData.class_name", 0],
+            },
+            sectionName: {
+              $arrayElemAt: ["$sectionData.section_name", 0],
+            },
+            school: {
+              $arrayElemAt: ["$schoolData", 0],
+            },
+            studentCount: 1,
+          },
+        },
+        {
+          $sort: {
+            className: 1,
+            sectionName: 1,
+          },
+        },
+      ]);
+
+      console.log(data);
+
+      let dateFilter = {};
+      if (req.query.fromDate) {
+        dateFilter.$gte = dayjs.utc(req.query.fromDate).startOf("day").toDate();
+      }
+
+      if (req.query.toDate) {
+        dateFilter.$lte = dayjs.utc(req.query.toDate).endOf("day").toDate();
+      }
+
+      const schoolObjectId = new mongoose.Types.ObjectId(schoolId);
+
+      const fromDate = req.query.fromDate
+        ? dayjs(req.query.fromDate).format("DD-MM-YYYY")
+        : "";
+
+      const toDate = req.query.toDate
+        ? dayjs(req.query.toDate).format("DD-MM-YYYY")
+        : "";
+
+      // 2. Common Detail Filter
+      const detailFilter = {
+        school: schoolObjectId,
+      };
+
+      if (Object.keys(dateFilter).length > 0) {
+        detailFilter.date = dateFilter;
+      }
+
+      // 3. Opening Balance Details
+      const attendanceFilter = { ...detailFilter };
+
+      const data_attendance = await Attendance.find(attendanceFilter)
+        .populate("school")
+        .lean();
+
+      console.log(data_attendance);
+      let studentCount_total = 0;
+      let attendanceCount_total = 0;
+
+      if (requesttype === "PDF") {
+        const doc = new PDFDocument({
+          size: "A4",
+          layout: "landscape", // ✅ IMPORTANT
+          margin: 30,
+        });
+
+        // ✅ SET HEADERS BEFORE PIPE
+        res.writeHead(200, {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": "attachment; filename=studentlist.pdf",
+        });
+
+        doc.pipe(res);
+
+        const schoolInfo = data[0]?.school || {};
+        // Logo (IMPORTANT)
+        // -----------------------------
+        // 🏫 HEADER LAYOUT
+        // -----------------------------
+
+        const logoX = 40;
+        const logoY = 30;
+        const logoWidth = 50;
+
+        const textStartX = logoX + logoWidth + 15; // 👉 right of logo
+        const textWidth = 400;
+
+        // Logo
+        if (schoolInfo?.school_image) {
+          try {
+            const img = await axios.get(schoolInfo.school_image, {
+              responseType: "arraybuffer",
+            });
+
+            doc.image(img.data, logoX, logoY, {
+              width: logoWidth,
+              height: 50,
+            });
+          } catch (err) {
+            console.log("Logo load failed");
+          }
+        }
+
+        if (data.length == 0) {
+          // No Data Found (bold)
+          doc
+            .font("Helvetica-Bold")
+            .fontSize(14)
+            .text("No Data Found", textStartX, logoY, {
+              width: textWidth,
+              align: "center",
+            });
+          doc.end();
+          return;
+        }
+
+        // School Name (bold)
+        doc
+          .font("Helvetica-Bold")
+          .fontSize(14)
+          .text(schoolInfo.school_name || "School Name", textStartX, logoY, {
+            width: textWidth,
+            align: "left",
+          });
+
+        // Address
+        doc
+          .font("Helvetica")
+          .fontSize(10)
+          .text(
+            `${schoolInfo.address || ""}, ${schoolInfo.city || ""}, ${schoolInfo.state || ""}`,
+            textStartX,
+            logoY + 20,
+            {
+              width: textWidth,
+              align: "left",
+            },
+          );
+
+        // -----------------------------
+        // ➖ Divider Line
+        // -----------------------------
+        const dividerY = logoY + 60;
+
+        doc
+          .moveTo(40, dividerY)
+          .lineTo(doc.page.width - 40, dividerY)
+          .stroke();
+
+        // -----------------------------
+        // 📄 REPORT TITLE (with gap)
+        // -----------------------------
+        // const titleY = dividerY + 15;
+
+        // doc
+        //   .font("Helvetica-Bold")
+        //   .fontSize(14)
+        //   .text("Student List Report", 0, titleY, {
+        //     align: "center",
+        //   });
+
+        // let y = titleY + 25; // 👉 proper gap after title
+
+        const titleY = dividerY + 15;
+
+        doc
+          .font("Helvetica-Bold")
+          .fontSize(14)
+          .text("Student Count Report", 0, titleY, {
+            align: "center",
+          });
+
+        // --------------------------------
+        // FROM DATE AND TO DATE
+        // --------------------------------
+
+        let y = titleY + 25;
+
+        // doc
+        //   .font("Helvetica-Bold")
+        //   .fontSize(10)
+        //   .text(`From Date: ${fromDate}`, 40, y, {
+        //     width: 250,
+        //     align: "left",
+        //   });
+
+        // doc
+        //   .font("Helvetica-Bold")
+        //   .fontSize(10)
+        //   .text(`To Date: ${toDate}`, doc.page.width - 290, y, {
+        //     width: 250,
+        //     align: "right",
+        //   });
+
+        // Space before table
+        y += 25;
+
+        // -----------------------------
+        // 📊 TABLE HEADER START
+        // -----------------------------
+
+        const tableWidth = doc.page.width - 80; // full width with margins
+
+        const columns = [
+          { label: "Class", key: "className", width: tableWidth * 0.1 },
+          { label: "Section", key: "sectionName", width: tableWidth * 0.1 },
+          {
+            label: "Student Count",
+            key: "studentCount",
+            width: tableWidth * 0.1,
+          },
+          {
+            label: "Attendance Count",
+            key: "attendanceCount",
+            width: tableWidth * 0.1,
+          },
+        ];
+
+        const getTextHeight = (doc, text, width) => {
+          return doc.heightOfString(text || "-", {
+            width: width - 10,
+          });
+        };
+
+        const drawHeader = () => {
+          let x = 40;
+
+          doc.font("Helvetica-Bold").fontSize(9);
+
+          columns.forEach((col) => {
+            // ✅ Draw background FIRST
+            doc.rect(x, y, col.width, 25).fill("#f2f2f2");
+
+            // ✅ Draw border AFTER
+            doc.rect(x, y, col.width, 25).stroke();
+
+            // ✅ Reset text color (VERY IMPORTANT)
+            doc.fillColor("black");
+
+            // ✅ Draw text LAST
+            doc.text(col.label, x + 5, y + 7, {
+              width: col.width - 10,
+              align: "center",
+            });
+
+            x += col.width;
+          });
+
+          y += 25;
+        };
+
+        // doc.fontSize(9);
+        doc.fontSize(10);
+
+        const drawRow = (row, index) => {
+          let x = 40;
+
+          // 🔥 Calculate dynamic height
+          let maxHeight = 0;
+
+          const values = columns.map((col) => {
+            let value = "-";
+
+            switch (col.key) {
+              case "className":
+                value = row.className;
+                break;
+              case "sectionName":
+                value = row.sectionName;
+                break;
+              case "studentCount":
+                value = row.studentCount;
+                studentCount_total += row.studentCount;
+
+                break;
+
+              case "attendanceCount":
+                const filteredData_attendance = data_attendance.filter(
+                  (item) =>
+                    item.class?.toString() === row?.classId?.toString() &&
+                    item.section?.toString() === row?.sectionId?.toString(),
+                );
+
+                const attendanceCount = filteredData_attendance.length;
+                value = attendanceCount;
+
+                attendanceCount_total += attendanceCount;
+                break;
+            }
+
+            const height = getTextHeight(doc, value, col.width);
+            if (height > maxHeight) maxHeight = height;
+
+            return value;
+          });
+
+          const rowHeight = maxHeight + 10;
+
+          // 🔁 Page break
+          if (y + rowHeight > doc.page.height - 40) {
+            doc.addPage();
+            y = 50;
+            drawHeader();
+          }
+
+          // Zebra row (optional)
+          if (index % 2 === 0) {
+            doc
+              .rect(40, y, tableWidth, rowHeight)
+              .fill("#fafafa")
+              .fillColor("black");
+          }
+
+          // Draw cells
+          x = 40;
+
+          values.forEach((value, i) => {
+            const col = columns[i];
+            // Border
+            doc.rect(x, y, col.width, rowHeight).stroke();
+
+            // Text (WRAPPED)
+            doc.text(value || "-", x + 5, y + 5, {
+              width: col.width - 10,
+              align: "right",
+            });
+
+            x += col.width;
+          });
+
+          y += rowHeight;
+        };
+
+        drawHeader();
+
+        data.forEach((row, index) => {
+          drawRow(row, index);
+        });
+
+        // --------------------------------
+        // TOTAL ROW
+        // --------------------------------
+        const totalRowHeight = 30;
+
+        // Check page space before printing totals
+        if (y + totalRowHeight > doc.page.height - 40) {
+          doc.addPage();
+          y = 50;
+          drawHeader();
+        }
+
+        const totalValues = [
+          "TOTAL",
+          "",
+          studentCount_total,
+          attendanceCount_total,
+        ];
+
+        let x = 40;
+
+        doc.font("Helvetica-Bold").fontSize(10);
+
+        totalValues.forEach((value, i) => {
+          const col = columns[i];
+
+          doc
+            .rect(x, y, col.width, totalRowHeight)
+            .fillAndStroke("#e6e6e6", "black");
+
+          doc.fillColor("black");
+
+          doc.text(String(value), x + 5, y + 9, {
+            width: col.width - 10,
+            align: "right",
+          });
+
+          x += col.width;
+        });
+
+        y += totalRowHeight;
+
+        doc.end();
+      } else {
+        res.status(200).json({
+          success: true,
+          data: data, // contains data
+        });
+      }
+    } catch (err) {
+      console.error(err);
+      // res.status(500).send("Error generating PDF");
+      console.error("Error generating Studentlist", err.message);
+      res.status(500).json({
+        success: false,
+        message: "Error generating Studentlist",
+      });
+    }
+  },
 };
 const transformMarksheetData = (data, subjectsData, examsData) => {
   const subjects = {};
