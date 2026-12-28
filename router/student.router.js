@@ -11,6 +11,7 @@ const {
   deleteStudentWithId,
   admissionAttachmentWithId,
   deleteAdmissionAttachmentWithId,
+  promoteStudents,
 } = require("../controller/student.controller");
 const authMiddleware = require("../auth/auth");
 const router = express.Router();
@@ -55,4 +56,9 @@ router.delete(
   deleteAdmissionAttachmentWithId,
 );
 
+router.post(
+  "/promote-students",
+  authMiddleware(["SCHOOL", "USER"]),
+  promoteStudents,
+);
 module.exports = router;

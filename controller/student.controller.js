@@ -631,5 +631,70 @@ module.exports = {
       });
     }
   },
+  promoteStudents: async (req, res) => {
+    try {
+      const schoolId = req.user.schoolId;
+
+      console.log(req.body);
+
+      const classIdfrom = req.body?.classfrom;
+      const sectionIdfrom = req.body?.sectionfrom;
+
+      const classIdto = req.body?.classto;
+      const sectionIdto = req.body?.sectionto;
+
+      const studentId = req.body?.student;
+
+      let promoteCount = 0;
+
+      let filterQuery = { school: schoolId, status: "active" };
+      if (classIdfrom) {
+        filterQuery.student_class = classIdfrom;
+      }
+      if (sectionIdfrom) {
+        filterQuery.section = sectionIdfrom;
+      }
+
+      if (studentId) {
+        filterQuery._id = studentId;
+      }
+
+      filterQuery.status = "active";
+      const studentsData = await Student.find(filterQuery).lean();
+      console.log(studentsData);
+
+      for (const item of studentsData) {
+        try {
+          const student_class = item?.student_class;
+          const section = item?.section;
+          const studentId = item?._id;
+          const student_name = item?.name;
+
+          await Student.findOneAndUpdate(
+            { _id: studentId },
+            { $set: { student_class: classIdto, section: sectionIdto } },
+            { new: true },
+          );
+          promoteCount+=1;
+        } catch (error) {
+          console.log(error.message);
+        }
+      }
+
+      // 4️⃣ Response
+      const savedData = { promoteCount: promoteCount };
+      res.status(200).json({
+        success: true,
+        data: savedData,
+        message: promoteCount + " Students are promoted Successfully.",
+      });
+    } catch (e) {
+      console.error("Error creating sales invoice:", e);
+      res.status(500).json({
+        success: false,
+        message: "Failed Creation of Salesinvoice.",
+      });
+    }
+  },
 };
 async function saveAdmissionAttachements(files) {}
