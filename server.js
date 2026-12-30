@@ -27,6 +27,7 @@ const accountsetupRouter = require("./router/accountsetup.router");
 const bonafidecertificateRouter = require("./router/bonafidecertificate.router");
 const transfercertificateRouter = require("./router/transfercertificate.router");
 const castecertificateRouter = require("./router/castecertificate.router");
+const progresscardRouter = require("./router/progresscard.router");
 
 const enquiryRouter = require("./router/enquiry.router");
 
@@ -129,6 +130,7 @@ app.use("/api/bonafidecertificate", bonafidecertificateRouter);
 app.use("/api/transfercertificate", transfercertificateRouter);
 app.use("/api/castecertificate", castecertificateRouter);
 app.use("/api/enquiry", enquiryRouter);
+app.use("/api/progresscard", progresscardRouter);
 
 app.use("/api/attendee", attendeeRouter);
 
