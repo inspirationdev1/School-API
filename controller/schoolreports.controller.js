@@ -3935,9 +3935,9 @@ module.exports = {
                 0,
             );
 
-            let grade = "E";
+            let grade = "-";
             if (filtered_gradeData.length > 0) {
-              grade = filtered_gradeData[0]?.grade_code || "E";
+              grade = filtered_gradeData[0]?.grade_code || "-";
               gpa = filtered_gradeData[0]?.gpa || "-";
             }
             totalMarks += sub.marks;
@@ -4644,10 +4644,28 @@ module.exports = {
 
         let sumofmarks = 0;
         let sumofmarkslimit = 0;
-
+        let FA_1_DATA = {};
+        let FA_2_DATA = {};
+        let SA_1_DATA = {};
+        let FA_3_DATA = {};
+        let FA_4_DATA = {};
+        let SA_2_DATA = {};
         examNames.forEach((exam) => {
           const examData = subjects[subject][exam] || {};
 
+          if (exam === "FA-1") {
+            FA_1_DATA = subjects[subject][exam] || {};
+          } else if (exam === "FA-2") {
+            FA_2_DATA = subjects[subject][exam] || {};
+          } else if (exam === "SA-1") {
+            SA_1_DATA = subjects[subject][exam] || {};
+          } else if (exam === "FA-3") {
+            FA_3_DATA = subjects[subject][exam] || {};
+          } else if (exam === "FA-4") {
+            FA_4_DATA = subjects[subject][exam] || {};
+          } else if (exam === "SA-2") {
+            SA_2_DATA = subjects[subject][exam] || {};
+          }
           const marks = Number(examData?.marks || 0);
 
           const marksLimit = Number(examData?.marksLimit || 0);
@@ -4664,15 +4682,21 @@ module.exports = {
             if (exam === "SA-1") {
               avg = sumofmarks / 2;
               avglimit = sumofmarkslimit / 2;
-              if (marks === 0) {
+              if (FA_2_DATA?.marksLimit === 0) {
                 avg = 0;
               }
+              // if (marks === 0) {
+              //   avg = 0;
+              // }
             } else if (exam === "SA-2") {
               avg = sumofmarks / 4;
               avglimit = sumofmarkslimit / 4;
-              if (marks === 0) {
+              if (FA_4_DATA?.marksLimit === 0) {
                 avg = 0;
               }
+              // if (marks === 0) {
+              //   avg = 0;
+              // }
             }
 
             avg = Number(avg.toFixed(0));
@@ -4770,12 +4794,32 @@ module.exports = {
             console.log("filtered_gradeData", filtered_gradeData);
           }
 
-          let grade = "E";
+          let grade = "-";
           let gpa = "-";
 
           if (filtered_gradeData.length > 0) {
-            grade = filtered_gradeData[0]?.grade_code || "E";
+            grade = filtered_gradeData[0]?.grade_code || "-";
             gpa = filtered_gradeData[0]?.gpa || "-";
+
+            if (FA_1_DATA?.marksLimit === 0) {
+              grade = "-";
+              gpa = "-";
+            } else if (FA_2_DATA?.marksLimit === 0) {
+              grade = "-";
+              gpa = "-";
+            } else if (SA_1_DATA?.marksLimit === 0) {
+              grade = "-";
+              gpa = "-";
+            } else if (FA_3_DATA?.marksLimit === 0) {
+              grade = "-";
+              gpa = "-";
+            } else if (FA_4_DATA?.marksLimit === 0) {
+              grade = "-";
+              gpa = "-";
+            } else if (SA_2_DATA?.marksLimit === 0) {
+              grade = "-";
+              gpa = "-";
+            }
           }
 
           // ============================================
@@ -4826,7 +4870,7 @@ module.exports = {
                 exam_name = " FA-4 :";
               }
               if (subject_index === 5 && subject_length === 5) {
-                exam_name = "SA-5 :";
+                exam_name = "SA-2 :";
               }
 
               doc.text(exam_name, currentX, startY + 7, {
@@ -4957,13 +5001,17 @@ module.exports = {
           (item) => item.marks_min <= totalPercentage,
         );
 
-        let totalGrade = "E";
+        let totalGrade = "-";
         let totalGpa = "-";
 
         if (filtered_gradeData.length > 0) {
-          totalGrade = filtered_gradeData[0]?.grade_code || "E";
+          totalGrade = filtered_gradeData[0]?.grade_code || "-";
           totalGpa = filtered_gradeData[0]?.gpa || "-";
-
+          //reset
+          if (totalMarksLimit === 0 || totalPercentage === 0) {
+            totalGrade = "-";
+            totalGpa = "-";
+          }
           totalGrade = `${totalGrade}(${totalPercentage}%) (${totalMarksLimit})`;
           if (fail_exist && exam === "SA-2") {
             totalGrade = "-";
@@ -5611,11 +5659,11 @@ module.exports = {
               console.log("filtered_gradeData", filtered_gradeData);
             }
 
-            let grade = "E";
+            let grade = "-";
             let gpa = "-";
 
             if (filtered_gradeData.length > 0) {
-              grade = filtered_gradeData[0]?.grade_code || "E";
+              grade = filtered_gradeData[0]?.grade_code || "-";
               gpa = filtered_gradeData[0]?.gpa || "-";
             }
 
@@ -5653,11 +5701,11 @@ module.exports = {
             (item) => item.marks_min <= totalPercentage,
           );
 
-          let totalGrade = "E";
+          let totalGrade = "-";
           let totalGpa = "-";
 
           if (filtered_gradeData.length > 0) {
-            totalGrade = filtered_gradeData[0]?.grade_code || "E";
+            totalGrade = filtered_gradeData[0]?.grade_code || "-";
             totalGpa = filtered_gradeData[0]?.gpa || "-";
 
             totalGrade = `${totalGrade}(${totalPercentage}%) (${totalMarksLimit})`;
@@ -6138,11 +6186,11 @@ module.exports = {
               console.log("filtered_gradeData", filtered_gradeData);
             }
 
-            let grade = "E";
+            let grade = "-";
             let gpa = "-";
 
             if (filtered_gradeData.length > 0) {
-              grade = filtered_gradeData[0]?.grade_code || "E";
+              grade = filtered_gradeData[0]?.grade_code || "-";
               gpa = filtered_gradeData[0]?.gpa || "-";
             }
 
@@ -6179,10 +6227,10 @@ module.exports = {
             (item) => item.marks_min <= totalPercentage,
           );
 
-          let totalGrade = "E";
+          let totalGrade = "-";
           let totalGpa = "-";
           if (filtered_gradeData.length > 0) {
-            totalGrade = filtered_gradeData[0]?.grade_code || "E";
+            totalGrade = filtered_gradeData[0]?.grade_code || "-";
             totalGpa = filtered_gradeData[0]?.gpa || "-";
 
             totalGrade = `${totalGrade}(${totalPercentage}%) (${totalMarksLimit})`;
@@ -6676,11 +6724,11 @@ module.exports = {
               console.log("filtered_gradeData", filtered_gradeData);
             }
 
-            let grade = "E";
+            let grade = "-";
             let gpa = "-";
 
             if (filtered_gradeData.length > 0) {
-              grade = filtered_gradeData[0]?.grade_code || "E";
+              grade = filtered_gradeData[0]?.grade_code || "-";
               gpa = filtered_gradeData[0]?.gpa || "-";
             }
 
@@ -6725,10 +6773,10 @@ module.exports = {
             (item) => item.marks_min <= totalPercentage,
           );
 
-          let totalGrade = "E";
+          let totalGrade = "-";
           let totalGpa = "-";
           if (filtered_gradeData.length > 0) {
-            totalGrade = filtered_gradeData[0]?.grade_code || "E";
+            totalGrade = filtered_gradeData[0]?.grade_code || "-";
             totalGpa = filtered_gradeData[0]?.gpa || "-";
 
             totalGrade = `${totalGrade}(${totalPercentage}%) (${totalMarksLimit})`;
@@ -8992,6 +9040,16 @@ module.exports = {
             width: tableWidth * 0.15,
           },
           {
+            label: "Class",
+            key: "class_name",
+            width: tableWidth * 0.15,
+          },
+          {
+            label: "Section",
+            key: "section_name",
+            width: tableWidth * 0.15,
+          },
+          {
             label: "Attendance Count",
             key: "attendancecount",
             width: tableWidth * 0.15,
@@ -9050,6 +9108,8 @@ module.exports = {
           const sectionId = row.section?._id;
           const teacher_name = row.teacher?.name;
           const teacher_code = row.teacher?.teacher_code;
+          const class_name = row.class?.class_name;
+          const section_name = row.section?.section_name;
           const values = columns.map((col) => {
             let value = "-";
 
@@ -9059,6 +9119,12 @@ module.exports = {
                 break;
               case "name":
                 value = teacher_name;
+                break;
+              case "class_name":
+                value = class_name;
+                break;
+              case "section_name":
+                value = section_name;
                 break;
               case "attendancecount":
                 const filteredData_attendance = data_attendance.filter(
@@ -9122,7 +9188,12 @@ module.exports = {
             // Text alignment
             let alignment = "right";
 
-            if (col.key === "code" || col.key === "name") {
+            if (
+              col.key === "code" ||
+              col.key === "name" ||
+              col.key === "class_name" ||
+              col.key === "section_name"
+            ) {
               alignment = "left";
             }
 
@@ -9196,13 +9267,13 @@ module.exports = {
     try {
       let dateFilter = {};
 
-      if (req.query.fromDate) {
-        dateFilter.$gte = dayjs.utc(req.query.fromDate).startOf("day").toDate();
-      }
+      // if (req.query.fromDate) {
+      //   dateFilter.$gte = dayjs.utc(req.query.fromDate).startOf("day").toDate();
+      // }
 
-      if (req.query.toDate) {
-        dateFilter.$lte = dayjs.utc(req.query.toDate).endOf("day").toDate();
-      }
+      // if (req.query.toDate) {
+      //   dateFilter.$lte = dayjs.utc(req.query.toDate).endOf("day").toDate();
+      // }
 
       const schoolId = req.user.schoolId;
       const schoolObjectId = new mongoose.Types.ObjectId(schoolId);
@@ -9427,6 +9498,16 @@ module.exports = {
             width: tableWidth * 0.15,
           },
           {
+            label: "Class",
+            key: "class_name",
+            width: tableWidth * 0.15,
+          },
+          {
+            label: "Section",
+            key: "section_name",
+            width: tableWidth * 0.15,
+          },
+          {
             label: "Subjects Count",
             key: "subjectscount",
             width: tableWidth * 0.15,
@@ -9485,6 +9566,9 @@ module.exports = {
           const sectionId = row.section?._id;
           const teacher_name = row.teacher?.name;
           const teacher_code = row.teacher?.teacher_code;
+          const class_name = row.class?.class_name;
+          const section_name = row.section?.section_name;
+
           const values = columns.map((col) => {
             let value = "-";
 
@@ -9494,6 +9578,12 @@ module.exports = {
                 break;
               case "name":
                 value = teacher_name;
+                break;
+              case "class_name":
+                value = class_name;
+                break;
+              case "section_name":
+                value = section_name;
                 break;
               case "subjectscount":
                 const filteredData_marks = data_marks.filter(
@@ -9557,7 +9647,12 @@ module.exports = {
             // Text alignment
             let alignment = "right";
 
-            if (col.key === "code" || col.key === "name") {
+            if (
+              col.key === "code" ||
+              col.key === "name" ||
+              col.key === "class_name" ||
+              col.key === "section_name"
+            ) {
               alignment = "left";
             }
 
