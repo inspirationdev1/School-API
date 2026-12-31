@@ -10,6 +10,7 @@ const Grade = require("../model/grade.model");
 
 const Subject = require("../model/subject.model");
 const Examination = require("../model/examination.model");
+const Progresscard = require("../model/progresscard.model");
 const WorkingDays = require("../model/workingdays.model");
 const Classsubject = require("../model/classsubject.model");
 const Classsubjectdetail = require("../model/classsubjectdetail.model");
@@ -4327,6 +4328,20 @@ module.exports = {
         .sort({ seq: 1 })
         .lean();
 
+      const progresscardData = await Progresscard.find({
+        school: schoolId,
+        student: req.query?.student,
+        year: req.query?.year,
+      })
+        .populate({
+          path: "examination",
+          select: "examination_name -_id",
+        })
+        .select("examination remarks")
+        .sort({ _id: 1 })
+        .lean();
+      console.log(progresscardData);
+
       const filterQuery_WD = {};
       filterQuery_WD["school"] = new mongoose.Types.ObjectId(schoolId);
       if (req.query?.year) {
@@ -4382,6 +4397,12 @@ module.exports = {
       // ============================================
       // TRANSFORM DATA
       // ============================================
+      console.log(subjectsData);
+      subjectsData.push({
+        _id: "-",
+        subject: { subject_name: "-" },
+      });
+      console.log(subjectsData);
 
       const tableData = transformMarksheetData(
         marksheetData,
@@ -4710,17 +4731,11 @@ module.exports = {
             // ============================================
 
             doc.rect(currentX, startY, subColumnWidth, rowHeight).stroke();
-
-            doc.text(
-              // `${marks}/${marksLimit}`,
-              `${avg}`,
-              currentX,
-              startY + 7,
-              {
-                width: subColumnWidth,
-                align: "center",
-              },
-            );
+            const displayAvg = Number(avg) === 0 && subject === "-" ? "" : avg;
+            doc.text(`${displayAvg}`, currentX, startY + 7, {
+              width: subColumnWidth,
+              align: "center",
+            });
 
             currentX += subColumnWidth;
           } else {
@@ -4732,17 +4747,29 @@ module.exports = {
           // ============================================
 
           doc.rect(currentX, startY, subColumnWidth, rowHeight).stroke();
+          // if (subject === "-") {
+          //   doc.text(
+          //     `${Number(marks) === 0 ? "" : marks}`,
+          //     currentX,
+          //     startY + 7,
+          //     {
+          //       width: subColumnWidth,
+          //       align: "center",
+          //     },
+          //   );
+          // } else {
+          //   doc.text(`${marks}`, currentX, startY + 7, {
+          //     width: subColumnWidth,
+          //     align: "center",
+          //   });
+          // }
+          const displayMarks =
+            Number(marks) === 0 && subject === "-" ? "" : marks;
 
-          doc.text(
-            // `${marks}/${marksLimit}`,
-            `${marks}`,
-            currentX,
-            startY + 7,
-            {
-              width: subColumnWidth,
-              align: "center",
-            },
-          );
+          doc.text(`${displayMarks}`, currentX, startY + 7, {
+            width: subColumnWidth,
+            align: "center",
+          });
 
           currentX += subColumnWidth;
 
@@ -4756,17 +4783,13 @@ module.exports = {
             examTotalmarks[exam] += totalmarks;
 
             doc.rect(currentX, startY, subColumnWidth, rowHeight).stroke();
+            const displayTotalMarks =
+              Number(totalmarks) === 0 && subject === "-" ? "" : totalmarks;
 
-            doc.text(
-              // `${marks}/${marksLimit}`,
-              `${totalmarks}`,
-              currentX,
-              startY + 7,
-              {
-                width: subColumnWidth,
-                align: "center",
-              },
-            );
+            doc.text(`${displayTotalMarks}`, currentX, startY + 7, {
+              width: subColumnWidth,
+              align: "center",
+            });
 
             currentX += subColumnWidth;
           }
@@ -4854,24 +4877,71 @@ module.exports = {
               doc.rect(currentX, startY, mergedWidth, rowHeight).stroke();
 
               let exam_name = "";
+              let exam_remarks = "";
               if (subject_index === 0) {
-                exam_name = " FA-1 :";
+                exam_remarks = "";
+                const filtered_progresscardData = progresscardData.filter(
+                  (item) => item?.examination?.examination_name === "FA-1",
+                );
+                if (filtered_progresscardData.length > 0) {
+                  exam_remarks = filtered_progresscardData[0]?.remarks ?? "";
+                }
+                exam_name = " FA-1 : " + exam_remarks;
               }
               if (subject_index === 1) {
-                exam_name = " FA-2 :";
+                exam_remarks = "";
+                const filtered_progresscardData = progresscardData.filter(
+                  (item) => item?.examination?.examination_name === "FA-2",
+                );
+                if (filtered_progresscardData.length > 0) {
+                  exam_remarks = filtered_progresscardData[0]?.remarks ?? "";
+                }
+                exam_name = " FA-2 : " + exam_remarks;
               }
               if (subject_index === 2) {
-                exam_name = " SA-1 :";
+                exam_remarks = "";
+                const filtered_progresscardData = progresscardData.filter(
+                  (item) => item?.examination?.examination_name === "SA-1",
+                );
+                if (filtered_progresscardData.length > 0) {
+                  exam_remarks = filtered_progresscardData[0]?.remarks ?? "";
+                }
+                exam_name = " SA-1 : " + exam_remarks;
               }
               if (subject_index === 3) {
-                exam_name = " FA-3 :";
+                exam_remarks = "";
+                const filtered_progresscardData = progresscardData.filter(
+                  (item) => item?.examination?.examination_name === "FA-3",
+                );
+                if (filtered_progresscardData.length > 0) {
+                  exam_remarks = filtered_progresscardData[0]?.remarks ?? "";
+                }
+                exam_name = " FA-3 : " + exam_remarks;
               }
               if (subject_index === 4) {
-                exam_name = " FA-4 :";
+                exam_remarks = "";
+                const filtered_progresscardData = progresscardData.filter(
+                  (item) => item?.examination?.examination_name === "FA-4",
+                );
+                if (filtered_progresscardData.length > 0) {
+                  exam_remarks = filtered_progresscardData[0]?.remarks ?? "";
+                }
+                exam_name = " FA-4 : " + exam_remarks;
               }
-              if (subject_index === 5 && subject_length === 5) {
-                exam_name = "SA-2 :";
+
+              if (subject_index === 5) {
+                exam_remarks = "";
+                const filtered_progresscardData = progresscardData.filter(
+                  (item) => item?.examination?.examination_name === "SA-2",
+                );
+                if (filtered_progresscardData.length > 0) {
+                  exam_remarks = filtered_progresscardData[0]?.remarks ?? "";
+                }
+                exam_name = " SA-2 : " + exam_remarks;
               }
+              // if (subject_index === 5 && subject_length === 7) {
+              //   exam_name = " SA-2 :";
+              // }
 
               doc.text(exam_name, currentX, startY + 7, {
                 width: mergedWidth,
@@ -4879,15 +4949,6 @@ module.exports = {
               });
 
               if (subject_length == subject_index + 1) {
-                // doc.text(
-                //     "Avg",
-                //     currentX,
-                //     startY + 7,
-                //     {
-                //         width: mergedWidth,
-                //         align: "center",
-                //     }
-                // );
                 if (exam === "SA-2") {
                   ["4FAs Avg", "Marks", "Total", "Grade", "GPA"].forEach(
                     (label) => {
